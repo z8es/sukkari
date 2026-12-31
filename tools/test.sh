@@ -1,5 +1,7 @@
 #!/bin/bash
 # Compiles everything, then runs the tests in a simulator, which stays booted for the pictures.
+#   test.sh                both test targets
+#   test.sh SukkariTests   one of them; `none` only compiles and starts the simulator
 # Simulators on shared Macs sometimes hang for good, so every step has a limit and a stuck one is started again.
 set -o pipefail
 say() { echo "$(date +%T) $*"; }
@@ -30,18 +32,19 @@ echo "$ID" > /tmp/simulator
 
 # Seconds, then a command. Its words go straight to the log: a pipe would wait for every child a killed command leaves.
 run() {
-  local left=$1 pid; shift
+  local end=$((SECONDS + $1)) pid; shift
   "$@" >> build/test.log 2>&1 & pid=$!
   while kill -0 $pid 2>/dev/null; do
-    if (( (left -= 3) < 0 )); then pkill -9 -P $pid; kill -9 $pid; say "Out of time"; return 124; fi
+    if (( SECONDS > end )); then pkill -9 -P $pid; kill -9 $pid; say "Out of time"; return 124; fi
     sleep 3
   done
   wait $pid
 }
 WORST=0
-for part in SukkariTests WidgetTests; do
+[ "${1:-}" = none ] && exit 0
+for part in ${1:-SukkariTests WidgetTests}; do
   say "$part"; FROM=$(wc -l < build/test.log)
-  run 720 xcodebuild test-without-building "${PROJECT[@]}" -destination "id=$ID" -parallel-testing-enabled NO -only-testing:"$part" || WORST=$?
+  run "${LIMIT:-2400}" xcodebuild test-without-building "${PROJECT[@]}" -destination "id=$ID" -parallel-testing-enabled NO -only-testing:"$part" || WORST=$?
   tail -n +"$((FROM + 1))" build/test.log | grep -E "$SHOWN|PictureTests.*passed"
 done
 say "Done"

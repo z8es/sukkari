@@ -1,56 +1,40 @@
-# Whenever the code changes: tests the app and photographs every screen with invented readings, and on a second Mac builds
-# it the way it goes to the phone, unsigned. The log and the pictures come back on the branch ci-results.
+# Whenever the code changes, on four Macs at once: a build for the phone the way it is sent, unsigned; the engine's tests; every
+# widget drawn; every screen photographed. Readings are invented. What each finds comes back on a branch of its own.
+# These Macs are free but their simulators are slow, so the limits are long.
 name: check
 on:
-  push: { branches: [main], paths-ignore: ["**.md"] }
+  push: { branches: [main], paths-ignore: ["**.md", "private.box"] }
   workflow_dispatch: {}
 permissions: { contents: write }
 jobs:
-  phone:
+  look:
+    strategy: { fail-fast: false, matrix: { part: [phone, tests, widgets, screens] } }
+    name: ${{ matrix.part }}
     runs-on: xcode-27
-    timeout-minutes: 30
-    steps:
-      - name: Code
-        run: git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
-      - name: Build for the phone
-        run: bash tools/phone.sh
-      - name: Send the findings back
-        if: always()
-        run: bash tools/results.sh phone "${{ job.status }}"
-        env: { TOKEN: "${{ github.token }}" }
-  check:
-    runs-on: xcode-27
-    timeout-minutes: 50
+    timeout-minutes: 90
     steps:
       - name: Code
         run: git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
       - name: Fonts
         env: { APPLE_KEY: "${{ secrets.APPLE_KEY }}" }
         run: |
-          [ -n "$APPLE_KEY" ] || { echo "No key: the system font stands in."; exit 0; }
+          [ -n "$APPLE_KEY" ] && [ -f private.box ] || { echo "The system font stands in."; exit 0; }
           python3 -m venv /tmp/py && /tmp/py/bin/pip install -q cryptography
-          echo "private.box is sealed to $(/tmp/py/bin/python tools/private.py address)"
-          [ -f private.box ] || exit 0
           /tmp/py/bin/python tools/private.py open /tmp/private && mkdir -p Shared/Fonts && cp /tmp/private/*.otf Shared/Fonts/
       - name: Generate the Xcode project
         run: |
           xcodebuild -version; swift --version 2>&1 | head -1
           which xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q xcodegen
           xcodegen generate
-      - name: Test
-        run: bash tools/test.sh
-      - name: Send the log and the widgets' pictures back
-        if: always()
-        run: bash tools/results.sh tested "${{ job.status }}"
-        env: { TOKEN: "${{ github.token }}" }
-      - name: Pictures of the app's screens
-        if: success()
-        timeout-minutes: 15
+      - name: Look
         run: |
-          bash tools/pictures.sh > /tmp/pictures.log 2>&1 &
-          P=$!; for i in $(seq 1 144); do kill -0 $P 2>/dev/null || break; sleep 5; done
-          kill -9 $P 2>/dev/null && echo "Stopped after 12 minutes"; pkill -9 simctl; cat /tmp/pictures.log | cut -c1-200
-      - name: Send all the pictures back
-        if: success()
-        run: bash tools/results.sh done "${{ job.status }}"
+          case ${{ matrix.part }} in
+            phone) bash tools/phone.sh;;
+            tests) bash tools/test.sh SukkariTests;;
+            widgets) bash tools/test.sh WidgetTests;;
+            screens) bash tools/test.sh none && PACE=6 bash tools/pictures.sh;;
+          esac
+      - name: Send it back
+        if: always()
+        run: bash tools/results.sh "ci-${{ matrix.part }}" "${{ job.status }}"
         env: { TOKEN: "${{ github.token }}" }

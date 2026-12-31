@@ -3,14 +3,15 @@
 set -u
 APP=$(find build/dd/Build/Products -maxdepth 2 -name "Sukkari.app" | head -1)
 OUT=build/shots; mkdir -p "$OUT"
-sim() { perl -e 'alarm shift; exec @ARGV' "$@"; } # seconds, then the command: a stuck simulator must not eat build minutes
+export PACE=${PACE:-1} # how many times slower than a good Mac this one is
+sim() { perl -e 'alarm(shift() * $ENV{PACE}); exec @ARGV' "$@"; } # seconds, then the command: a stuck simulator must not eat build minutes
 for f in /tmp/sukkari-shots/*.png; do sips -s format jpeg -s formatOptions 88 "$f" --out "$OUT/$(basename "${f%.png}").jpg" >/dev/null; done
 shoot() { # simulator, name, arguments
   local id=$1 name=$2; shift 2
   echo "$(date +%T) $name"
   sim 20 xcrun simctl terminate "$id" com.z8es.sukkari >/dev/null 2>&1
   sim 60 xcrun simctl launch "$id" com.z8es.sukkari -demo "$@" >/dev/null
-  sleep "${WAIT:-9}"
+  sleep $(( ${WAIT:-9} * PACE ))
   sim 30 xcrun simctl io "$id" screenshot "/tmp/$name.png" >/dev/null 2>&1
   sips -s format jpeg -s formatOptions 82 -Z 1500 "/tmp/$name.png" --out "$OUT/$name.jpg" >/dev/null
 }
@@ -21,7 +22,7 @@ ready() {
   sim 60 xcrun simctl install "$1" "$APP"
 }
 ID=$(cat /tmp/simulator); ready "$ID"
-sim 90 xcrun simctl launch "$ID" com.z8es.sukkari -demo >/dev/null; sleep 5
+sim 90 xcrun simctl launch "$ID" com.z8es.sukkari -demo >/dev/null; sleep $(( 5 * PACE ))
 shoot "$ID" now
 shoot "$ID" falling -falling
 shoot "$ID" insights -insights
