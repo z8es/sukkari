@@ -30,10 +30,18 @@ struct LinkView: View {
                     Section {
                         if link.pair == nil { Button("أظهر رابط الموصل ورمزه") { link.newCode() } }
                         copy("نص المهمة", CloudLink.taskPrompt, shown: "انسخ")
-                        if link.hasTask { LabeledContent("المهمة", value: "محفوظة"); Button("احذفها", role: .destructive) { link.removeTask() } } else {
-                            TextField("رابط المهمة (Fire URL)", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled().environment(\.layoutDirection, .leftToRight)
-                            SecureField("رمز المهمة (Token)", text: $token).textContentType(.password).environment(\.layoutDirection, .leftToRight)
-                            Button("احفظ المهمة") { if link.setTask(url: url, token: token) { url = ""; token = "" } }.disabled(url.isEmpty || token.isEmpty)
+                        if link.hasTask { Label("المهمة محفوظة. اكتب لي من تبويب Claude.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.dose); Button("احذفها", role: .destructive) { link.removeTask() } } else {
+                            if CloudLink.knownTask == nil { TextField("رابط المهمة (Fire URL)", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled().environment(\.layoutDirection, .leftToRight) }
+                            // The system's own paste button: one touch, and no question about the clipboard.
+                            HStack {
+                                SecureField("رمز المهمة (sk-ant-oat…)", text: $token).textContentType(.password).environment(\.layoutDirection, .leftToRight)
+                                PasteButton(payloadType: String.self) { s in
+                                    guard let t = s.first else { return }
+                                    DispatchQueue.main.async { token = CloudLink.clean(t); if CloudLink.knownTask != nil { save() } }
+                                }.labelStyle(.iconOnly).tint(Theme.dose)
+                            }
+                            Button { save() } label: { Text("احفظ المهمة").font(Theme.sans(18, .bold)) }
+                            if let p = link.taskProblem { Text(p).foregroundStyle(Theme.low) }
                         }
                     } header: { Text("3. المهمة التي توقظ Claude") } footer: { Text("من claude.ai/code/routines: مهمة جديدة بهذا النص، ومعها موصل سكري فقط، ومشغّلها API. الرابط والرمز يُحفظان في سلسلة مفاتيح الآيفون فقط، وكل رد يُحسب من استخدام اشتراكك.") }
                 }
@@ -43,6 +51,8 @@ struct LinkView: View {
         }
         .confirmationDialog("تحذف النسخة من السيرفر وتقطع الربط؟", isPresented: $asksOff, titleVisibility: .visible) { Button("احذف واقطع", role: .destructive) { link.turnOff() }; Button("لا", role: .cancel) {} }
     }
+
+    private func save() { if link.setTask(url: url, token: token) { url = ""; token = ""; UINotificationFeedbackGenerator().notificationOccurred(.success) } else { UINotificationFeedbackGenerator().notificationOccurred(.error) } }
 
     private func copy(_ name: String, _ text: String, shown: String? = nil) -> some View {
         Button { UIPasteboard.general.string = text; copied = name; UINotificationFeedbackGenerator().notificationOccurred(.success) } label: {

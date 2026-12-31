@@ -225,6 +225,9 @@ final class ModelTests: XCTestCase {
         XCTAssertTrue([CoachAction.logDose(units: 1, minutesAgo: 0), .deleteMeal("x"), .logSugar(grams: 15, minutesAgo: 0), .set(.ratio, 9)].allSatisfy(\.waits))
         XCTAssertTrue(CloudLink.isTask("https://api.anthropic.com/v1/claude_code/routines/trig_01ABCDEFG/fire"))
         XCTAssertFalse(CloudLink.isTask("https://api.anthropic.com.evil.example/v1/claude_code/routines/trig_01ABCDEFG/fire"))
+        XCTAssertEqual(CloudLink.clean("\u{200F} sk-ant-\noat01 \u{200E}"), "sk-ant-oat01")
+        XCTAssertNil(CloudLink.wrong(token: "sk-ant-oat01-" + String(repeating: "x", count: 60)))
+        for bad in ["", "CK7S-3DAX", "https://api.anthropic.com/v1/claude_code/routines/trig_01ABCDEFG/fire", "sk-ant-api03-" + String(repeating: "x", count: 60), "sk-ant-oat01"] { XCTAssertNotNil(CloudLink.wrong(token: bad), bad) }
         XCTAssertNotEqual(CloudLink.sign([["kind": "dose", "items": [["id": "1"]]]]), CloudLink.sign([["kind": "dose", "items": [["id": "2"]]]]))
         XCTAssertEqual(CloudLink.sign([["kind": "dose", "from": 1, "items": []]]), CloudLink.sign([["kind": "dose", "from": 2, "items": []]]))
     }
