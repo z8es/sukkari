@@ -83,6 +83,8 @@ struct Profile: View {
 
     var readings: [GlucoseReading]
     var ahead: [Ahead] = []
+    /// What Claude expects at a few moments: rings, which the readings then hit or miss.
+    var rings: [Ahead] = []
     var doses: [Dose] = []
     var plates: [Plate] = []
     /// The app lays buttons where the doses stand, and draws them itself.
@@ -102,6 +104,7 @@ struct Profile: View {
                 Limits(high: plane.y(180), low: plane.y(70), width: plane.width)
                 hours(plane, ticks)
                 next(plane)
+                claude(plane)
                 if drawsDoses { ForEach(flags) { f in Group { if let d = f.dose { DoseFlag(units: d.units, size: Self.flag) } else { MealFlag(size: Self.flag, isFast: f.plate?.isFast ?? false) } }.position(x: f.x, y: f.y) } }
                 dots(plane)
                 Ruler(ticks: ticks, width: plane.width).offset(y: plane.base)
@@ -143,6 +146,20 @@ struct Profile: View {
             }
         }
         .fill(Theme.dose.opacity(0.55))
+    }
+
+    private func claude(_ p: Plane) -> some View {
+        let shown = rings.filter { $0.date > p.start && p.x($0.date) < p.width - 4 }
+        return ZStack(alignment: .topLeading) {
+            Path { path in
+                for r in shown { path.addEllipse(in: CGRect(x: p.x(r.date) - 5, y: p.y(r.mid) - 5, width: 10, height: 10)) }
+            }
+            .stroke(Theme.ink.opacity(0.85), style: StrokeStyle(lineWidth: 1.8))
+            if let r = shown.last {
+                Text(verbatim: "Claude \(Int(r.mid))").font(Theme.fixed(12, .bold)).foregroundStyle(Theme.ink).fixedSize()
+                    .position(x: min(p.x(r.date), p.width - 34), y: max(8, p.y(r.mid) - 15))
+            }
+        }
     }
 
     // MARK: Doses

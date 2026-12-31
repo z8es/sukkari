@@ -65,6 +65,8 @@ final class Database {
         // Added in 0.6.1; the statement fails quietly where it is there already.
         _ = try? run("ALTER TABLE meals ADD COLUMN fast INTEGER NOT NULL DEFAULT 0")
         try run("CREATE INDEX IF NOT EXISTS meals_t ON meals (t)")
+        try run("CREATE TABLE IF NOT EXISTS judged (t INTEGER PRIMARY KEY, until INTEGER NOT NULL, pressed INTEGER NOT NULL)")
+        try run("CREATE TABLE IF NOT EXISTS expected (id TEXT PRIMARY KEY, t INTEGER NOT NULL, start INTEGER NOT NULL, claude TEXT NOT NULL, phone TEXT NOT NULL, low INTEGER, why TEXT NOT NULL)")
     }
 
     deinit { sqlite3_close_v2(db) }
@@ -131,9 +133,13 @@ final class Database {
         return added
     }
 
-    func readings(from: Date, to: Date = .distantFuture) throws -> [GlucoseReading] {
+    /// Leaves out what he has called pressure on the sensor, with its edges.
+    private static let unpressed = " AND NOT EXISTS (SELECT 1 FROM judged j WHERE j.pressed = 1 AND readings.t BETWEEN j.t - \(Int(Judgement.edge)) AND j.until + \(Int(Judgement.edge)))"
+
+    /// `honest` leaves out pressed lows, for statistics. The chart, the alerts and the learning read everything.
+    func readings(from: Date, to: Date = .distantFuture, honest: Bool = false) throws -> [GlucoseReading] {
         var out: [GlucoseReading] = []
-        try run("SELECT t, mgdl, rate FROM readings WHERE t >= ? AND t <= ? ORDER BY t", [.int(Self.stamp(from)), .int(Self.stamp(min(to, Date(timeIntervalSince1970: 1e11))))]) { s in
+        try run("SELECT t, mgdl, rate FROM readings WHERE t >= ? AND t <= ?\(honest ? Self.unpressed : "") ORDER BY t", [.int(Self.stamp(from)), .int(Self.stamp(min(to, Date(timeIntervalSince1970: 1e11))))]) { s in
             out.append(GlucoseReading(date: Self.date(s, 0), mgdl: Int(sqlite3_column_int64(s, 1)),
                                       rate: sqlite3_column_type(s, 2) == SQLITE_NULL ? nil : sqlite3_column_double(s, 2)))
         }
@@ -145,7 +151,7 @@ final class Database {
         var out = Stats([])
         let sql = """
         SELECT COUNT(*), SUM(mgdl), SUM(mgdl * mgdl), SUM(mgdl < 54), SUM(mgdl >= 54 AND mgdl < 70), SUM(mgdl >= 70 AND mgdl <= 180),
-               SUM(mgdl > 180 AND mgdl <= 250), SUM(mgdl > 250) FROM readings WHERE t >= ? AND t <= ?
+               SUM(mgdl > 180 AND mgdl <= 250), SUM(mgdl > 250) FROM readings WHERE t >= ? AND t <= ?\(Self.unpressed)
         """
         try run(sql, [.int(Self.stamp(from)), .int(Self.stamp(to))]) { s in
             out = Stats(count: Int(sqlite3_column_int64(s, 0)), sum: sqlite3_column_double(s, 1), squares: sqlite3_column_double(s, 2),
@@ -221,6 +227,41 @@ final class Database {
     func notes() throws -> [Note] {
         var out: [Note] = []
         try run("SELECT id, t, text FROM notes ORDER BY t") { out.append(Note(id: Self.text($0, 0), date: Date(timeIntervalSince1970: sqlite3_column_double($0, 1)), text: Self.text($0, 2))) }
+        return out
+    }
+
+    // MARK: Lows he has sorted, and what Claude expected
+
+    func save(_ j: Judgement) throws {
+        try forget(low: j.start)
+        try run("INSERT OR REPLACE INTO judged (t, until, pressed) VALUES (?, ?, ?)", [.int(Self.stamp(j.start)), .int(Self.stamp(j.end)), .int(j.isPressed ? 1 : 0)])
+    }
+
+    func forget(low start: Date) throws { try run("DELETE FROM judged WHERE ABS(t - ?) <= ?", [.int(Self.stamp(start)), .int(Int64(Judgement.near))]) }
+
+    func judgements() throws -> [Judgement] {
+        var out: [Judgement] = []
+        try run("SELECT t, until, pressed FROM judged ORDER BY t") { out.append(Judgement(start: Self.date($0, 0), end: Self.date($0, 1), isPressed: sqlite3_column_int64($0, 2) == 1)) }
+        return out
+    }
+
+    private static func pack(_ p: [Int: Int]) -> String { p.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: ",") }
+    private static func unpack(_ s: String) -> [Int: Int] {
+        Dictionary(s.split(separator: ",").compactMap { part in let n = part.split(separator: ":").compactMap { Int($0) }; return n.count == 2 ? (n[0], n[1]) : nil }, uniquingKeysWith: { $1 })
+    }
+
+    func save(_ e: Expected) throws {
+        try run("INSERT OR REPLACE INTO expected (id, t, start, claude, phone, low, why) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [.text(e.id), .int(Self.stamp(e.date)), .int(Int64(e.start)), .text(Self.pack(e.path)), .text(Self.pack(e.phone)), e.low.map { .int(Int64($0)) } ?? .null, .text(e.why)])
+    }
+
+    /// Oldest first.
+    func expected(from: Date) throws -> [Expected] {
+        var out: [Expected] = []
+        try run("SELECT id, t, start, claude, phone, low, why FROM expected WHERE t >= ? ORDER BY t", [.int(Self.stamp(from))]) { s in
+            out.append(Expected(id: Self.text(s, 0), date: Self.date(s, 1), start: Int(sqlite3_column_int64(s, 2)), path: Self.unpack(Self.text(s, 3)), phone: Self.unpack(Self.text(s, 4)),
+                                low: sqlite3_column_type(s, 5) == SQLITE_NULL ? nil : Int(sqlite3_column_int64(s, 5)), why: Self.text(s, 6)))
+        }
         return out
     }
 

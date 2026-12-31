@@ -32,7 +32,7 @@ enum Demo {
         if has("muted") { m.pretendMuted() }
         m.settings.meal.ratio = 10
         m.settings.meal.drop = 40
-        if has("insights") || has("report") {
+        if has("insights") || has("report") || has("habits") {
             m.pretendSteps(walks(h.doses))
             for (i, d) in h.doses.suffix(26).enumerated() where d.units >= 4 {
                 let f = [("كبسة دجاج", 72, 18, 34), ("برجر وبطاطس", 80, 44, 32), ("فول وخبز", 55, 12, 20), ("بيض وتوست", 30, 22, 21)][i % 4]
@@ -47,6 +47,17 @@ enum Demo {
             m.importedForPictures()
         }
         if has("report") { m.tab = .insights }
+        if has("guess") || has("insights") {
+            let at = Date().addingTimeInterval(-34 * 60), v = h.readings.value(at: at).map { Int($0) } ?? 120
+            m.keep([.init(id: "1", date: at, start: v, path: [30: v + 6, 60: v + 14, 120: v - 8], phone: [30: v + 2, 60: v + 4], low: 6, why: "وجبتك دهنية، وجرعتها ما زالت تعمل، فالأقرب صعود بطيء ثم رجوع.")])
+        }
+        if has("insights") {
+            m.keep((2...9).map { i in
+                let at = Date().addingTimeInterval(-Double(i) * 7 * 3600), v = Int(h.readings.value(at: at) ?? 120)
+                func near(_ m: Double, _ miss: Int) -> Int { Int(h.readings.value(at: at.addingTimeInterval(m * 60)) ?? 120) + (i % 2 == 0 ? miss : -miss) }
+                return .init(id: "\(i)", date: at, start: v, path: [30: near(30, 7), 60: near(60, 13), 120: near(120, 21)], phone: [30: near(30, 8), 60: near(60, 17)])
+            })
+        }
         if has("meal") || has("camera") { m.coach.pretendKey() }
         m.pretendLearned()
         m.analyse()

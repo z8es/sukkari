@@ -22,12 +22,14 @@ struct MealCard: View {
     /// When it was eaten; nil is now.
     @State private var eaten: Date?
     @State private var hasWheel = false
+    /// What this meal did the last time.
+    @State private var before: String?
     @FocusState private var types: Bool
     let now: Date
     var close: () -> Void
 
     var body: some View {
-        Group { if let guess { result(guess) } else { VStack(spacing: 0) { camera; writing } } }
+        Group { if let guess { result(guess) } else { VStack(spacing: 0) { camera; habits; writing } } }
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .onAppear {
                 #if DEBUG
@@ -41,6 +43,39 @@ struct MealCard: View {
                 Task { @MainActor in if let d = try? await item.loadTransferable(type: Data.self), let i = UIImage(data: d) { eaten = Self.taken(d); read(i) } else { problem = "ما قدرت أفتح الصورة." } }
             }
             .sheet(isPresented: $asksNumbers) { MealNumbers() }
+    }
+
+    // MARK: Eaten before
+
+    @ViewBuilder private var habits: some View {
+        if !model.habits.isEmpty, !isAsking {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(model.habits) { h in
+                        Button { again(h) } label: {
+                            HStack(spacing: 7) {
+                                Text(h.last.name).font(Theme.sans(16, .bold)).foregroundStyle(Theme.ink)
+                                Text("\(h.last.carbs) غ").font(Theme.sans(14)).foregroundStyle(Theme.soft)
+                            }
+                            .lineLimit(1).padding(.horizontal, 14).frame(height: 44).background(Theme.dose.opacity(0.1), in: Capsule())
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("كرّر \(h.last.name)، \(h.last.carbs) غ كارب")
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            .scrollIndicators(.hidden)
+            .padding(.top, 12)
+        }
+    }
+
+    /// The same plate again: no picture, no waiting.
+    private func again(_ h: MealHabit) {
+        types = false
+        problem = nil
+        lens.stop()
+        before = h.words
+        show(h.guess)
     }
 
     // MARK: Words
@@ -89,7 +124,7 @@ struct MealCard: View {
             if let image { Image(uiImage: image).resizable().scaledToFill() } else if lens.state == .ready { LensView(session: lens.session) } else { Theme.line.opacity(0.5) }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 290)
+        .frame(height: model.habits.isEmpty ? 290 : 250)
         .clipped()
         .contentShape(Rectangle())
         .onTapGesture { shoot() }
@@ -194,7 +229,8 @@ struct MealCard: View {
                 Spacer(minLength: 0)
                 Button(action: close) { Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.soft).frame(width: 44, height: 44) }.accessibilityLabel("إغلاق")
             }
-            stepper("\(carbs) غ كارب", g.carbsHigh > 0 ? "المتوقع بين \(g.carbsLow) و\(g.carbsHigh)" : "حطه بنفسك", less: "كارب أقل", more: "كارب أكثر") { up in
+            if let before { said(before, Theme.ink) }
+            stepper("\(carbs) غ كارب", g.carbsHigh > 0 && g.carbsLow == g.carbsHigh ? "كما سجلتها آخر مرة" : g.carbsHigh > 0 ? "المتوقع بين \(g.carbsLow) و\(g.carbsHigh)" : "حطه بنفسك", less: "كارب أقل", more: "كارب أكثر") { up in
                 carbs = min(300, max(0, carbs + (up ? 5 : -5)))
                 checked = true
                 byHand = nil

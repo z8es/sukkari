@@ -197,4 +197,37 @@ final class TouchTests: XCTestCase {
         sleep(2)
         shoot("24-low")
     }
+
+    /// A meal eaten before comes back with one press and no waiting.
+    func testAMealAgain() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-camera", "-habits"]
+        app.launch()
+        let again = button("كرّر ")
+        XCTAssertTrue(again.waitForExistence(timeout: 240))
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for b in ["Allow", "OK", "سماح"] where board.buttons[b].exists { board.buttons[b].tap() }
+        again.tap()
+        XCTAssertTrue(button("كارب أكثر").waitForExistence(timeout: 20))
+        sleep(1)
+        shoot("25-again")
+        XCTAssertTrue(button("سجّل ").exists || button("احفظ الوجبة").exists)
+    }
+
+    /// One low called pressure, and the word taken back.
+    func testSortingALow() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-insights", "-scroll", "9"]
+        app.launch()
+        let first = button("ضغط على الحساس")
+        XCTAssertTrue(first.waitForExistence(timeout: 240))
+        sleep(6)
+        shoot("26-lows")
+        let name = button("ضغط على الحساس").label
+        first.tap()
+        XCTAssertTrue(text("مع الضغط على الحساس").waitForExistence(timeout: 30), "the two shares appear")
+        sleep(1)
+        shoot("27-sorted")
+        XCTAssertNotEqual(button("ضغط على الحساس").label, name, "the next one to sort moves up")
+    }
 }

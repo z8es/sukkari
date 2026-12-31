@@ -22,7 +22,8 @@ final class CloudLink: ObservableObject {
     struct Pair: Decodable, Equatable { var code: String; var connected: Bool; var url: String }
     struct Message: Decodable { var n: Int; var id: String; var t: Double; var kind: String; var title: String?; var text: String; var reply_to: String?; var body: MealGuess? }
     private struct Wanted: Decodable { var id: String; var name: String; var args: [String: Loose]; var why: String? }
-    private struct Answer: Decodable { var readings_until: Double; var messages: [Message]; var actions: [Wanted] }
+    private struct Answer: Decodable { var readings_until: Double; var messages: [Message]; var actions: [Wanted]; var forecasts: [Seen]? }
+    private struct Seen: Decodable { var id: String; var t: Double; var from: Int; var path: [String: Double]; var phone: [String: Double]?; var low: Int?; var why: String? }
     /// A word or a number, as it came.
     private enum Loose: Decodable {
         case text(String), number(Double)
@@ -184,6 +185,7 @@ final class CloudLink: ObservableObject {
         if let s = try? JSONSerialization.jsonObject(with: Data(CoachBrief.data(model).utf8)) { state["summary"] = s }
         if let f = model.forecast, let l = model.liveReading(at: now) { state["forecast"] = ["t": stamp(l.date), "path": ["30": Int(f.middle[5].rounded()), "60": Int(f.middle[11].rounded())]] }
         body["state"] = state
+        body["forecasts_from"] = stamp(model.expected.last?.date ?? now.addingTimeInterval(-60 * 86400))
         // Readings go in order, a few thousand at a time, from where the server stopped.
         let known = defaults.object(forKey: Key.until) as? Double
         var left = try model.database.readings(from: known.map { Date(timeIntervalSince1970: $0 + 1) } ?? from).map { [stamp($0.date), $0.mgdl] }
@@ -230,6 +232,8 @@ final class CloudLink: ObservableObject {
     }
 
     @MainActor private func receive(_ a: Answer) {
+        func steps(_ p: [String: Double]?) -> [Int: Int] { Dictionary((p ?? [:]).compactMap { k, v in Int(k).map { ($0, Int(v.rounded())) } }, uniquingKeysWith: { $1 }) }
+        model.keep((a.forecasts ?? []).map { Expected(id: $0.id, date: Date(timeIntervalSince1970: $0.t), start: $0.from, path: steps($0.path), phone: steps($0.phone), low: $0.low, why: $0.why ?? "") }.filter { !model.expected.contains($0) })
         for m in a.messages where m.n > defaults.integer(forKey: Key.after) {
             defaults.set(m.n, forKey: Key.after)
             if m.kind == "meal" { if let id = m.reply_to, let c = meals.removeValue(forKey: id) { if let g = m.body { c.resume(returning: g.tidy) } else { c.resume(throwing: Failure.slow) } } } else {

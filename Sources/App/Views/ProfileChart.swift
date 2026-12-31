@@ -19,7 +19,8 @@ struct ProfileChart: View {
 
     var body: some View {
         let start = Profile.start(now, span), shown = readings.filter { $0.date >= start.addingTimeInterval(-300) && $0.date <= now.addingTimeInterval(60) }, ahead = steps(from: shown.last)
-        let drawing = Profile(readings: shown, ahead: ahead, doses: doses.map { $0.id == held?.id ? held! : $0 },
+        let rings = model.openForecast(now: now).map { e in Expected.steps.compactMap { m in e.path[m].map { Profile.Ahead(date: e.date.addingTimeInterval(Double(m) * 60), mid: Double($0)) } } } ?? []
+        let drawing = Profile(readings: shown, ahead: ahead, rings: rings, doses: doses.map { $0.id == held?.id ? held! : $0 },
                               plates: meals.map { $0.id == plate?.id ? plate! : $0 }.map { .init(id: $0.id, date: $0.date, name: $0.name, isFast: $0.isFast) }, drawsDoses: false, now: now, span: span, touched: touched.flatMap { nearest($0, shown) })
         drawing
             .overlay { finger(start...Profile.end(now, isAhead: !ahead.isEmpty)) }

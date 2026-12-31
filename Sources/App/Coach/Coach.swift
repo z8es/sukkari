@@ -143,6 +143,9 @@ final class Coach: ObservableObject {
             guard let x = meal(id) else { return missing("الوجبة") }
             model.delete(meal: x.id)
         case .logSugar(let g, let m): model.keep(.sugar(g, at: at(m)))
+        case .judgeLow(let m, let p):
+            guard let l = model.low(minutesAgo: m) else { return missing("الهبوط") }
+            model.judge([l], pressed: p)
         case .logMeal(let n, let c, let f, let p, let m): model.keep(Meal(date: at(m), name: n, carbs: c, guessed: c, fat: f, protein: p))
         case .set(let s, let v):
             var new = model.settings
@@ -341,6 +344,11 @@ enum CoachBrief {
             d["findings"] = rep.insights.map { "\($0.title): \($0.detail)" }
         }
         d["meals"] = meals(m).split(separator: "\n").map(String.init)
+        if !m.lows.isEmpty {
+            d["lows_30_days"] = ["note": "He sorts these. Lows he calls pressure are left out of periods, typical day and findings; readings, alerts and the forecast keep them.",
+                                 "below_70_pct_14_days_with_nothing_left_out": r(m.rawBelow * 100),
+                                 "newest_first": m.lows.prefix(40).map { "\(short.string(from: $0.start)) lowest \($0.lowest), \($0.minutes) min, shape \($0.looksPressed ? "steep and back" : "slow"), he says \($0.isPressed.map { $0 ? "pressure" : "real" } ?? "nothing yet")" }] as [String: Any]
+        }
         let k = m.settings.meal
         d["his_numbers"] = ["grams_per_unit": k.ratio, "grams_per_unit_morning_midday_evening_night": k.byTime, "mgdl_per_unit": k.drop, "target": k.target, "most_units": k.mostUnits,
                             "fatty_meal_percent_now": k.nowShare, "rest_after_minutes": k.laterAfter, "zero_means": "not set"] as [String: Any]

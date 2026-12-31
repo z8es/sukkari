@@ -37,6 +37,10 @@ WAIT=11 shoot "$ID" steps -insights -scroll 8
 shoot "$ID" report -report
 shoot "$ID" meal -meal
 shoot "$ID" camera -camera
+shoot "$ID" habits -camera -habits
+shoot "$ID" guess -guess
+WAIT=11 shoot "$ID" lows -insights -scroll 9
+WAIT=11 shoot "$ID" expected -insights -scroll 10
 shoot "$ID" plates -plates
 shoot "$ID" coach -coach
 shoot "$ID" cloud -coach -cloud

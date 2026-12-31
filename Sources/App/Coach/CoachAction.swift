@@ -13,6 +13,7 @@ enum CoachAction: Equatable {
     case changeMeal(String, name: String?, carbs: Int?, minutesAgo: Int?)
     case deleteMeal(String)
     case logSugar(grams: Int, minutesAgo: Int)
+    case judgeLow(minutesAgo: Int, pressed: Bool)
     case camera
 
     enum Setting: String, CaseIterable {
@@ -141,6 +142,9 @@ enum CoachAction: Equatable {
             guard let i = id(), d.count > 1 else { return nil }
             self = .changeMeal(i, name: text("name").map { String($0.prefix(60)) }, carbs: whole("carbs", 0...300), minutesAgo: whole("minutes_ago", 0...1440))
         case "delete_meal": guard let i = id() else { return nil }; self = .deleteMeal(i)
+        case "judge_low":
+            guard let m = whole("minutes_ago", 0...43200), let p = whole("pressed", 0...1) else { return nil }
+            self = .judgeLow(minutesAgo: m, pressed: p == 1)
         case "log_sugar": self = .logSugar(grams: whole("grams", 1...60) ?? Meal.fastGrams, minutesAgo: ago)
         case "log_meal":
             guard let n = text("name"), !n.isEmpty, let c = whole("carbs", 0...300) else { return nil }
@@ -168,6 +172,7 @@ enum CoachAction: Equatable {
         case .changeDose(_, let u, let m): return "تعديل الجرعة إلى " + [u.map { Say.units($0) }, m.map { "قبل \(Say.duration(minutes: $0))" }].compactMap { $0 }.joined(separator: "، ")
         case .changeMeal(_, let n, let c, let m): return "تعديل الوجبة إلى " + [n, c.map { "\($0) غ كارب" }, m.map { "قبل \(Say.duration(minutes: $0))" }].compactMap { $0 }.joined(separator: "، ")
         case .deleteMeal: return "حذف الوجبة"
+        case .judgeLow(let m, let p): return "اعتبار هبوط قبل \(Say.duration(minutes: m)) " + (p ? "ضغطاً على الحساس" : "حقيقياً")
         case .logSugar(let g, let m): return "تسجيل \(g) غ كارب سريع" + (m > 0 ? " قبل \(Say.duration(minutes: m))" : "")
         case .logMeal(let n, let c, _, _, _): return "تسجيل وجبة \(n)، \(c) غ كارب"
         case .set(let s, let v): return "\(s.label): \(s.say(v))"
@@ -189,6 +194,7 @@ enum CoachAction: Equatable {
             tool("change_dose", "Prepare correcting a logged dose by its id: its units, its time, or both. He confirms with a touch.", ["id": text, "units": number, "minutes_ago": number], ["id"]),
             tool("change_meal", "Prepare correcting a meal by its id. He confirms with a touch.", ["id": text, "name": text, "carbs": number, "minutes_ago": number], ["id"]),
             tool("delete_meal", "Prepare deleting a meal by its id. He confirms with a touch.", ["id": text], ["id"]),
+            tool("judge_low", "Prepare marking one past low, by how many minutes ago it began, as pressure on the sensor (pressed 1) or real (0), only when he says so. Pressed ones leave the statistics; alerts never change. He confirms with a touch.", ["minutes_ago": number, "pressed": number], ["minutes_ago", "pressed"]),
             tool("log_sugar", "Prepare logging fast sugar taken against a low; 15 g unless he says otherwise.", ["grams": number, "minutes_ago": number], []),
             tool("log_meal", "Prepare logging a meal he describes, with your estimate in grams. He confirms with a touch.", ["name": text, "carbs": number, "fat": number, "protein": number, "minutes_ago": number], ["name", "carbs"]),
             tool("change_setting", "Prepare a change to one setting. He confirms with a touch. Switches take 1 or 0; a ratio is grams of carbohydrate per unit; caution is 0 calm, 1 balanced, 2 careful; the loud alarm 0 off, 1 night, 2 always.", ["setting": ["type": "string", "enum": Setting.allCases.map(\.rawValue)] as [String: Any], "value": number], ["setting", "value"]),

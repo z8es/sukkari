@@ -49,6 +49,13 @@ final class AppModel: ObservableObject {
     @Published private(set) var meals: [Meal] = []
     @Published private(set) var mealResults: [MealResult] = []
     @Published private(set) var advice: RatioAdvice?
+    @Published private(set) var habits: [MealHabit] = []
+    /// Lows of the last thirty days, newest first, and the share under 70 over two weeks with nothing left out.
+    @Published private(set) var lows: [LowSpell] = []
+    @Published private(set) var rawBelow = 0.0
+    /// What Claude expected over the last sixty days, oldest first, and how far off it was.
+    @Published private(set) var expected: [Expected] = []
+    @Published private(set) var misses: [Expected.Miss] = []
     @Published private(set) var activity = StepLog()
     @Published private(set) var activityFindings: [Insight] = []
     @Published private(set) var status: SensorLink.Status
@@ -163,6 +170,7 @@ final class AppModel: ObservableObject {
             doses = try database.doses(from: from)
             let now = Date()
             meals = try database.meals(from: now.addingTimeInterval(-92 * 86400))
+            expected = try database.expected(from: now.addingTimeInterval(-60 * 86400))
             for span in Span.allCases { balance[span] = try database.stats(from: span.start(now), to: now) }
             if live { DispatchQueue.main.async { [weak self] in self?.cloud.touch(changed: self?.changedSinceSync() ?? false) } }
             tally = DoseTally.make(doses: try database.doses(from: now.addingTimeInterval(-92 * 86400)), now: now)
@@ -282,7 +290,8 @@ final class AppModel: ObservableObject {
     private func refreshAlmanac(force: Bool = false) {
         let now = Date(), isNewDay = !Calendar.current.isDate(almanacAt, inSameDayAs: now)
         guard live, !isWritingAlmanac, force || isNewDay || now.timeIntervalSince(almanacAt) >= 3600,
-              let readings = try? database.readings(from: now.addingTimeInterval(-121 * 86400)), !readings.isEmpty else { return }
+              let readings = try? database.readings(from: now.addingTimeInterval(-121 * 86400), honest: true), !readings.isEmpty else { return }
+        let everything = (try? database.readings(from: now.addingTimeInterval(-60 * 86400))) ?? readings
         let doses = (try? database.doses(from: now.addingTimeInterval(-16 * 86400))) ?? []
         let labs = (try? database.labs()) ?? [], rules = settings.rules
         isWritingAlmanac = true
@@ -290,7 +299,7 @@ final class AppModel: ObservableObject {
         let hold = UIApplication.shared.beginBackgroundTask(withName: "almanac")
         DispatchQueue.global(qos: .utility).async {
             let almanac = Almanac.make(readings: readings, doses: doses, labs: labs, rules: rules, now: now)
-            let nights = NightCheck.record(readings.filter { $0.date > now.addingTimeInterval(-60 * 86400) }, bedtime: rules.bedtime)
+            let nights = NightCheck.record(everything, bedtime: rules.bedtime)
             SharedBox.write(almanac)
             DispatchQueue.main.async {
                 self.isWritingAlmanac = false
@@ -613,19 +622,59 @@ final class AppModel: ObservableObject {
     func analyse() {
         guard !isAnalysing else { return }
         let now = Date()
-        guard let readings = try? database.readings(from: now.addingTimeInterval(-400 * 86400)), !readings.isEmpty else { report = nil; return }
+        guard let everything = try? database.readings(from: now.addingTimeInterval(-400 * 86400)), !everything.isEmpty,
+              let readings = try? database.readings(from: now.addingTimeInterval(-400 * 86400), honest: true) else { report = nil; return }
+        let judged = (try? database.judgements()) ?? [], expected = expected
         let doses = (try? database.doses(from: now.addingTimeInterval(-61 * 86400))) ?? []
         let labs = (try? database.labs()) ?? [], rules = settings.rules, meals = meals, mealRules = settings.meal, activity = activity
         isAnalysing = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let report = InsightReport.make(readings: readings, doses: doses, labs: labs, rules: rules, sugar: meals.filter(\.isFast).map(\.date), now: now)
+            let sugar = meals.filter(\.isFast).map(\.date)
+            // One he has called real is as settled as one treated with sugar.
+            let report = InsightReport.make(readings: readings, everything: everything, doses: doses, labs: labs, rules: rules, sugar: sugar + judged.filter { !$0.isPressed }.map(\.start), now: now)
+            let month = everything.filter { $0.date > now.addingTimeInterval(-30 * 86400) }
+            let lows = LowSpell.all(month, sugar: sugar, judged: judged, now: now), below = Stats(month.filter { $0.date > now.addingTimeInterval(-14 * 86400) }).below
+            let misses = Expected.misses(expected, readings: everything.filter { $0.date > now.addingTimeInterval(-61 * 86400) })
             // Meals against the doses of the last two months; a ratio is judged on the last 45 days, since it moves with time.
             let results = MealResult.all(meals: meals, doses: doses, readings: readings.filter { $0.date > now.addingTimeInterval(-93 * 86400) })
             let advice = RatioAdvice.make(results: results.filter { $0.meal.date > now.addingTimeInterval(-45 * 86400) }, rules: mealRules)
             let moved = activity.findings(outcomes: report.outcomes, readings: readings, now: now)
-            DispatchQueue.main.async { self.activityFindings = moved; self.report = report; self.mealResults = results; self.advice = advice; self.isAnalysing = false }
+            let habits = MealHabit.all(meals, results: results)
+            DispatchQueue.main.async { self.lows = lows; self.rawBelow = below; self.misses = misses; self.habits = habits
+                self.activityFindings = moved; self.report = report; self.mealResults = results; self.advice = advice; self.isAnalysing = false }
         }
     }
+
+    // MARK: Sorting the lows
+
+    /// His word on some lows; nil takes it back. Statistics only: the chart, the alerts and the learning keep every reading.
+    func judge(_ some: [LowSpell], pressed: Bool?) {
+        attempt("judge lows") {
+            for l in some { if let pressed { try database.save(Judgement(start: l.start, end: l.end, isPressed: pressed)) } else { try database.forget(low: l.start) } }
+        }
+        let starts = Set(some.map(\.start))
+        withAnimation(.snappy) { for i in lows.indices where starts.contains(lows[i].start) { lows[i].isPressed = pressed } }
+        reload()
+        analyse()
+        refreshAlmanac(force: true)
+        if live { cloud.touch(changed: true) }
+    }
+
+    /// The low that began around so many minutes ago.
+    func low(minutesAgo m: Int, now: Date = Date()) -> LowSpell? {
+        let t = now.addingTimeInterval(-Double(m) * 60)
+        return lows.filter { abs($0.start.timeIntervalSince(t)) <= 45 * 60 }.min { abs($0.start.timeIntervalSince(t)) < abs($1.start.timeIntervalSince(t)) }
+    }
+
+    /// New forecasts from Claude.
+    func keep(_ some: [Expected]) {
+        guard !some.isEmpty else { return }
+        attempt("save forecasts") { for e in some { try database.save(e) } }
+        expected = (try? database.expected(from: Date().addingTimeInterval(-60 * 86400))) ?? expected
+    }
+
+    /// The one still worth drawing: from the last two hours and a half.
+    func openForecast(now: Date) -> Expected? { expected.last.flatMap { now.timeIntervalSince($0.date) < 150 * 60 ? $0 : nil } }
 
     // MARK: History
 
