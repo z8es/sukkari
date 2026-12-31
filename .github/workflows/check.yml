@@ -28,16 +28,18 @@ jobs:
           xcodegen generate
       - name: Test
         run: bash tools/test.sh
-      - name: Pictures of every screen
-        if: success() || failure()
-        continue-on-error: true
-        timeout-minutes: 12
-        run: test -d build/dd/Build/Products && bash tools/pictures.sh | grep -v "^PIC "
-      - name: Send the log and pictures back
+      - name: Send the log and the widgets' pictures back
         if: always()
+        run: bash tools/results.sh tested "${{ job.status }}"
+        env: { TOKEN: "${{ github.token }}" }
+      - name: Pictures of the app's screens
+        if: success()
+        timeout-minutes: 15
         run: |
-          mkdir -p /tmp/out && cp -R build/shots build/test.log /tmp/out/ 2>/dev/null || true
-          cd /tmp/out && git init -q -b ci-results && git config user.name ci && git config user.email ci@users.noreply.github.com
-          echo "$GITHUB_REF_NAME $GITHUB_SHA ${{ job.status }}" > run.txt
-          git add -A && git commit -qm "Results of $GITHUB_SHA"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-results
+          bash tools/pictures.sh > /tmp/pictures.log 2>&1 &
+          P=$!; for i in $(seq 1 144); do kill -0 $P 2>/dev/null || break; sleep 5; done
+          kill -9 $P 2>/dev/null && echo "Stopped after 12 minutes"; pkill -9 simctl; cat /tmp/pictures.log | cut -c1-200
+      - name: Send all the pictures back
+        if: success()
+        run: bash tools/results.sh done "${{ job.status }}"
+        env: { TOKEN: "${{ github.token }}" }

@@ -38,7 +38,8 @@ if [ "${SMALL_PHONE:-0}" = 1 ]; then
   SMALL=$(sim 60 xcrun simctl create small "iPhone SE (3rd generation)" "$RUNTIME" 2>/dev/null) && ready "$SMALL" && { WAIT=8 shoot "$SMALL" se-now; shoot "$SMALL" se-insights -insights; }
 fi
 ls "$OUT" | wc -l
-# Also as text in the log, small, so they can be looked at from the build page itself.
+# In Codemagic also as text in the log, small, so they can be looked at from the build page itself.
+[ -n "${CM_BUILD_ID:-}" ] || exit 0
 for f in "$OUT"/*.jpg; do
   n=$(basename "$f" .jpg)
   case "$n" in w-*) sips -s format jpeg -s formatOptions 55 "$f" --out /tmp/small.jpg >/dev/null;; *) sips -s format jpeg -s formatOptions 50 -Z 1250 "$f" --out /tmp/small.jpg >/dev/null;; esac
