@@ -1,6 +1,6 @@
 # Signs the app and sends it to TestFlight. Starts only by hand.
 name: testflight
-on: { workflow_dispatch: {} }
+on: { workflow_dispatch: { inputs: { tries: { description: "How many more times to ask when no Mac is free", type: number, default: 8 } } } }
 permissions: { contents: read }
 concurrency: { group: testflight }
 jobs:
@@ -14,3 +14,13 @@ jobs:
         env:
           APPLE_KEY: ${{ secrets.APPLE_KEY }}
         run: bash tools/testflight.sh
+  again:
+    # GitHub drops a job that no Mac has taken within 15 minutes. Ask again, a few times at most.
+    needs: testflight
+    if: ${{ !cancelled() && needs.testflight.result == 'cancelled' && inputs.tries > 0 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: { actions: write }
+    steps:
+      - run: gh workflow run testflight.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f tries=$((TRIES - 1))
+        env: { GH_TOKEN: "${{ github.token }}", TRIES: "${{ inputs.tries }}" }
