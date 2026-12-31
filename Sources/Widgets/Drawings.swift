@@ -71,7 +71,12 @@ struct DayRing: View {
 
     private func zone(_ zone: Zone, _ c: CGPoint, _ radius: CGFloat) -> some View {
         var p = Path()
-        for s in strip?.stretches ?? [] where s.zone == zone { p.addPath(arc(c, radius, from: Double(s.from) / 96, to: Double(s.to) / 96)) }
+        for s in strip?.stretches ?? [] where s.zone == zone { 
+            // Lifts the pen first: an arc added after another is otherwise joined to it by a straight line across the ring.
+            let from = Double(s.from) / 96, to = Double(s.to) / 96
+            p.move(to: point(c, radius, at: from))
+            p.addArc(center: c, radius: radius, startAngle: .degrees(from * 360 - 90), endAngle: .degrees(to * 360 - 90), clockwise: false)
+        }
         return p.stroke(look.area(zone), lineWidth: width)
     }
 

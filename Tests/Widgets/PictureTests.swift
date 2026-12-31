@@ -185,6 +185,24 @@ final class PictureTests: XCTestCase {
         XCTAssertLessThan(try JSONEncoder().encode(state).count, 1000)
     }
 
+    /// Two lows on one day, half a turn apart: nothing may cross the middle of the ring.
+    @MainActor func testTwoLowsStayOnTheRing() throws {
+        var cells = Array(repeating: Character("3"), count: 96)
+        cells[2] = "2"; cells[50] = "2"; cells[70] = "4"; cells[20] = "4"
+        let day = DayStrip(start: Calendar.current.startOfDay(for: now), cells: String(cells), inRange: 96, mean: 120, lows: 2, lowest: 64)
+        let image = try picture(CGSize(width: 180, height: 180), DayRing(strip: day, now: now, namesHours: false))
+        func pixel(_ x: Double, _ y: Double) throws -> [UInt8] {
+            let c = try XCTUnwrap(image.cgImage), k = Double(c.width) / 180
+            var out = [UInt8](repeating: 0, count: 4)
+            let one = try XCTUnwrap(CGContext(data: &out, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            one.draw(try XCTUnwrap(c.cropping(to: CGRect(x: x * k, y: y * k, width: 1, height: 1))), in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return out
+        }
+        let paper = try pixel(3, 3)
+        for (x, y) in [(90.0, 90.0), (80, 90), (100, 90), (90, 60), (90, 120)] { XCTAssertEqual(try pixel(x, y), paper, "at \(x), \(y)") }
+        try sheet("two-lows", columns: 1, [image])
+    }
+
     // MARK: What a widget may say
 
     func testAnOldReadingLosesItsArrowThenItsNumber() {
