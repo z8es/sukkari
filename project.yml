@@ -89,7 +89,7 @@ targets:
     platform: iOS
     sources:
       - path: Tests
-        excludes: [Widgets]
+        excludes: [Widgets, Touch]
     dependencies: [{ target: Sukkari }]
     settings:
       base:
@@ -109,7 +109,19 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: "YES"
         PRODUCT_BUNDLE_IDENTIFIER: com.z8es.sukkari.widget-tests
+  TouchTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/Touch]
+    dependencies: [{ target: Sukkari }]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: com.z8es.sukkari.touch-tests
 schemes:
+  Touch:
+    build: { targets: { Sukkari: all, SukkariWidgets: all, TouchTests: [test] } }
+    test: { targets: [TouchTests] }
   Sukkari:
     build: { targets: { Sukkari: all, SukkariWidgets: all } }
     test: { targets: [SukkariTests, WidgetTests] }

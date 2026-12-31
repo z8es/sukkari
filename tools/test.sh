@@ -7,8 +7,9 @@ set -o pipefail
 say() { echo "$(date +%T) $*"; }
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; } # seconds, then the command
 mkdir -p build
-PROJECT=(-project Sukkari.xcodeproj -scheme Sukkari -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO ARCHS=arm64)
-SHOWN="error:|warning: (var|unused|un)|Test Case.*(failed)|Executed|\*\* |learned from"
+[ "${1:-}" = TouchTests ] && SCHEME=Touch || SCHEME=Sukkari
+PROJECT=(-project Sukkari.xcodeproj -scheme $SCHEME -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO ARCHS=arm64)
+SHOWN="error:|warning: (var|unused|un)|Test Case.*(failed)|TouchTests.*passed|Executed|\*\* |learned from"
 
 say "Compiling"
 xcodebuild build-for-testing "${PROJECT[@]}" -destination "generic/platform=iOS Simulator" > build/test.log 2>&1
