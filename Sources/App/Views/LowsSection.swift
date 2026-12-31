@@ -71,7 +71,7 @@ struct LowsSection: View {
             .background(isOn ? color : color.opacity(0.1), in: Capsule()).contentShape(Capsule())
         }
         .buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityLabel("\(name)، \(Say.clock(l.start))")
+        .accessibilityLabel(Text(verbatim: name + "، " + Say.clock(l.start)))
     }
 }
 

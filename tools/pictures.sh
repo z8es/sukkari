@@ -20,6 +20,7 @@ ready() {
   sim 120 xcrun simctl boot "$1" 2>/dev/null; sim 240 xcrun simctl bootstatus "$1" -b >/dev/null
   sim 20 xcrun simctl status_bar "$1" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4
   sim 60 xcrun simctl install "$1" "$APP"
+  sim 20 xcrun simctl privacy "$1" grant camera com.z8es.sukkari # or its question covers every picture after the first meal
 }
 ID=$(cat /tmp/simulator); ready "$ID"
 sim 90 xcrun simctl launch "$ID" com.z8es.sukkari -demo >/dev/null; sleep $(( 5 * PACE ))
