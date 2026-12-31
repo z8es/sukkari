@@ -17,8 +17,10 @@ struct NowView: View {
                     VStack(spacing: 14) {
                         // Ticks on its own, so the age and the stale check stay right with no new reading.
                         TimelineView(.periodic(from: .now, by: 5)) { context in
-                            top(context.date, small: small, chart: min(360, max(small ? 170 : 230, space.size.height - 450)))
+                            top(context.date, small: small, chart: min(380, max(small ? 170 : 220, space.size.height - 446)))
                         }
+                        // From iOS 26 the tab bar floats and shows what lies behind it: nothing, until the page is scrolled.
+                        if #available(iOS 26.0, *) { Color.clear.frame(height: 40) }
                         SwingCard().id(1)
                         DosesCard().id(2)
                     }
@@ -63,11 +65,12 @@ struct NowView: View {
                 }
             }
             ProfileChart(readings: model.recent, forecast: reading == nil ? nil : model.forecast, doses: model.doses, now: now, span: ChartHours(rawValue: hours) ?? .three)
-                .frame(height: chart)
+                .frame(height: said.detail == nil ? chart : chart - 26)
             HourTabs(chosen: ChartHours(rawValue: hours) ?? .three) { h in
                 UISelectionFeedbackGenerator().selectionChanged()
                 withAnimation(.snappy(duration: 0.25)) { hours = h.rawValue }
             }
+            .padding(.vertical, -7)
             DoseCard(now: now, isTurning: $isTurning)
         }
     }

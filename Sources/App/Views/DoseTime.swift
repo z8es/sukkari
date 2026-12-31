@@ -1,79 +1,11 @@
 import SwiftUI
 
-extension DoseWhen {
-    /// "الآن", "قبل 5 دقائق", or the clock.
-    var label: String {
-        switch self {
-        case .ago(0): return "الآن"
-        case .ago(let m): return "قبل " + Say.duration(minutes: m)
-        case .at(let d): return Say.clock(d)
-        }
-    }
-}
-
-/// When it was taken. The last five minutes are one touch each and close the sheet; the wheel is for anything earlier.
-struct DoseTimeSheet: View {
-    @Binding var when: DoseWhen
-    @Environment(\.dismiss) private var dismiss
-    @State private var date = Date()
-
-    var body: some View {
-        VStack(spacing: 20) {
-            Text("متى أخذتها؟").font(Theme.sans(20, .bold)).foregroundStyle(Theme.ink)
-            MinutesAgo(date: date) { m in when = .ago(m); dismiss() }
-            DatePicker("الوقت", selection: $date, displayedComponents: .hourAndMinute).datePickerStyle(.wheel).labelsHidden().frame(height: 160).clipped()
-            Button { when = .at(date.lastTime(before: Date())); dismiss() } label: {
-                Text("اعتمد \(Say.clock(date))").font(Theme.sans(18, .bold)).frame(maxWidth: .infinity, minHeight: 56)
-            }
-            .buttonStyle(Solid(color: Theme.dose))
-        }
-        .padding(24)
-        .onAppear { date = when.date(now: Date()) }
-        .presentationDetents([.height(430)])
-        .presentationBackground(Theme.paper)
-        .app()
-    }
-}
-
-extension Date {
-    /// A time of day with no date means the last time the clock showed it.
-    func lastTime(before now: Date, calendar: Calendar = .current) -> Date {
-        let c = calendar.dateComponents([.hour, .minute], from: self)
-        let today = calendar.date(bySettingHour: c.hour ?? 0, minute: c.minute ?? 0, second: 0, of: now) ?? self
-        return today <= now ? today : calendar.date(byAdding: .day, value: -1, to: today) ?? today
-    }
-}
-
-/// Now, and one to five minutes ago.
-struct MinutesAgo: View {
-    var date: Date
-    var choose: (Int) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("قبل كم دقيقة؟").font(Theme.sans(14, relativeTo: .footnote)).foregroundStyle(Theme.soft)
-            HStack(spacing: 8) {
-                ForEach(0...5, id: \.self) { m in
-                    let isOn = Int((Date().timeIntervalSince(date) / 60).rounded()) == m
-                    Button { UISelectionFeedbackGenerator().selectionChanged(); choose(m) } label: {
-                        Text(verbatim: m == 0 ? "الآن" : "\(m)")
-                            .font(Theme.sans(17, .bold)).foregroundStyle(isOn ? .white : Theme.ink)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(isOn ? Theme.dose : Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(m == 0 ? "الآن" : "قبل " + Say.duration(minutes: m))
-                }
-            }
-        }
-    }
-}
-
 /// A quick correction right beside the dose: one unit more or less, a minute earlier or later, or away with it.
-/// The arrows point the way the dose moves on the chart.
+/// The arrows point the way the dose moves on the chart. Touching the clock brings a wheel for a time further off.
 struct DoseBubble: View {
     @Binding var dose: Dose
     var delete: () -> Void
+    @State private var hasWheel = false
 
     var body: some View {
         VStack(spacing: 6) {
@@ -84,8 +16,13 @@ struct DoseBubble: View {
             }
             HStack(spacing: 0) {
                 step("chevron.right", "بعدها بدقيقة") { dose.date = min(dose.date.addingTimeInterval(60), Date()) }
-                said(Say.clock(dose.date))
+                Button { withAnimation(.snappy) { hasWheel.toggle() } } label: { said(Say.clock(dose.date)).frame(minHeight: 50).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("غيّر الوقت، \(Say.clock(dose.date))")
                 step("chevron.left", "قبلها بدقيقة") { dose.date = dose.date.addingTimeInterval(-60) }
+            }
+            if hasWheel {
+                DatePicker("الوقت", selection: $dose.date, in: ...Date(), displayedComponents: .hourAndMinute).datePickerStyle(.wheel).labelsHidden().frame(height: 120).clipped()
             }
             Button(action: delete) {
                 Text("احذفها").font(Theme.sans(17, .medium)).foregroundStyle(Theme.low).frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())

@@ -35,7 +35,7 @@ struct ProfileChart: View {
                 Button { open(f) } label: {
                     DoseFlag(units: f.dose.units, size: Profile.flag)
                         .scaleEffect(held?.id == f.id ? 1.35 : 1)
-                        .frame(width: 44, height: 40)
+                        .frame(width: reach(f, all).width, height: reach(f, all).height)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -49,6 +49,13 @@ struct ProfileChart: View {
                 }
                 .position(spot)
         }
+    }
+
+    /// As much room as a finger wants, but never over a neighbour.
+    private func reach(_ f: Profile.Flag, _ all: [Profile.Flag]) -> CGSize {
+        let others = all.filter { $0.id != f.id && abs($0.x - f.x) < 44 }
+        let beside = others.filter { $0.step == f.step }.map { abs($0.x - f.x) }.min() ?? 44
+        return CGSize(width: min(44, beside), height: others.contains { $0.step != f.step } ? 27 : 44)
     }
 
     private func open(_ f: Profile.Flag) {

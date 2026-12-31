@@ -114,7 +114,7 @@ struct Profile: View {
         var p = Plane(width: max(1, size.width - Limits.side), base: max(1, size.height - Ruler.height), start: Self.start(now, span),
                       end: Self.end(now, isAhead: !ahead.isEmpty), top: Double(min(405, max(210, highest + 25))))
         let f = flags(p)
-        p.height = max(1, p.base - 8 - Self.flag - CGFloat(f.map(\.step).max() ?? 0) * Self.flag)
+        p.height = max(1, p.base - 8 - Self.flag - CGFloat(f.map(\.step).max() ?? 0) * Self.rise)
         return (p, f)
     }
 
@@ -144,6 +144,8 @@ struct Profile: View {
     // MARK: Doses
 
     static let flag: CGFloat = 20
+    /// From one step to the next: room for a finger on each.
+    private static let rise: CGFloat = 27
 
     /// Each dose where it was taken; one that would cover the one before it stands a step higher.
     private func flags(_ p: Plane) -> [Flag] {
@@ -152,7 +154,7 @@ struct Profile: View {
             let x = min(max(p.x(d.date), Self.flag / 2), p.width - Self.flag / 2)
             var step = 0
             while step < 2, out.contains(where: { $0.step == step && x - $0.x < Self.flag + 2 }) { step += 1 }
-            out.append(Flag(dose: d, x: x, y: p.base - 6 - Self.flag / 2 - CGFloat(step) * Self.flag, step: step))
+            out.append(Flag(dose: d, x: x, y: p.base - 6 - Self.flag / 2 - CGFloat(step) * Self.rise, step: step))
         }
         return out
     }

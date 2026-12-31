@@ -60,6 +60,31 @@ struct HourTabs: View {
     }
 }
 
+/// Now, or one, two or three minutes ago.
+struct MinuteChips: View {
+    var chosen: Int
+    var choose: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach([0, 1, 2, 3], id: \.self) { m in
+                let isOn = m == chosen
+                Button { choose(m) } label: {
+                    Text(verbatim: m == 0 ? "الآن" : "قبل \(m) د")
+                        .font(Theme.sans(15, isOn ? .bold : .regular, relativeTo: .subheadline))
+                        .foregroundStyle(isOn ? Theme.dose : Theme.soft)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(isOn ? Theme.dose.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
 /// The swing over five stretches of time: a colour, a number and a name each, and the goal said once.
 struct Swing: View {
     struct Item: Identifiable { var id: Int; var name: String; var value: String; var color: Color; var word = "" }

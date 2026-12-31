@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Always on the first screen: turn the wheel, press once. The time is now unless the word under the button is touched.
+/// Always on the first screen: turn the wheel, press once. The time is now, or one, two or three minutes ago; any other is set
+/// afterwards, by touching the dose on the chart.
 struct DoseCard: View {
     @EnvironmentObject private var model: AppModel
     @State private var units = 4
     @State private var touched = false
-    @State private var when = DoseWhen.ago(0)
-    @State private var picksTime = false
+    @State private var minutesAgo = 0
     @State private var editing: Dose?
     @State private var repeated: Dose?
     @State private var glow = false
@@ -14,14 +14,21 @@ struct DoseCard: View {
     var isTurning: Binding<Bool> = .constant(false)
 
     var body: some View {
-        HStack(spacing: 22) {
-            DoseDial(units: Binding(get: { units }, set: { units = $0; touched = true }), isTurning: isTurning)
-                .frame(width: 112, height: 138)
-            VStack(spacing: 6) { if let gone = model.justRemoved { removed(gone) } else if let done = model.justLogged { logged(done) } else { entry } }
-                .frame(maxWidth: .infinity)
+        VStack(spacing: 6) {
+            HStack(spacing: 22) {
+                DoseDial(units: Binding(get: { units }, set: { units = $0; touched = true }), isTurning: isTurning)
+                    .frame(width: 112, height: 126)
+                VStack(spacing: 4) { if let gone = model.justRemoved { removed(gone) } else if let done = model.justLogged { logged(done) } else { entry } }
+                    .frame(maxWidth: .infinity)
+            }
+            MinuteChips(chosen: minutesAgo) { m in
+                UISelectionFeedbackGenerator().selectionChanged()
+                withAnimation(.snappy(duration: 0.2)) { minutesAgo = m }
+            }
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 6)
+        .padding(.top, 6)
+        .padding(.bottom, 12)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(glow ? Theme.dose : .clear, lineWidth: 2.5))
         .onAppear { units = model.usualUnits(at: now) }
@@ -33,18 +40,14 @@ struct DoseCard: View {
         }
         .onChange(of: model.justLogged) { _, new in if new == nil { touched = false; units = model.usualUnits() } }
         .onChange(of: Int(now.timeIntervalSince1970 / 900)) { if !touched { units = model.usualUnits(at: now) } }
-        .sheet(isPresented: $picksTime) { DoseTimeSheet(when: $when) }
         .sheet(item: $editing) { DoseEditor(dose: $0) }
         .confirmationDialog("سجّلت \(Say.units(units)) \(repeated.map { Say.ago($0.date, now: Date()) } ?? "")", isPresented: Binding(get: { repeated != nil }, set: { if !$0 { repeated = nil } }), titleVisibility: .visible) {
             Button("سجّل جرعة ثانية") { commit() }
             Button("لا، هي نفسها", role: .cancel) {}
         }
-        #if DEBUG
-        .task { if Demo.has("time") { picksTime = true } }
-        #endif
     }
 
-    @ViewBuilder private var entry: some View {
+    private var entry: some View {
         Button { save() } label: {
             Text("سجّل \(Say.units(units))")
                 .font(Theme.sans(20, .bold, relativeTo: .title3))
@@ -54,19 +57,9 @@ struct DoseCard: View {
                 .contentTransition(.numericText(value: Double(units)))
         }
         .buttonStyle(Solid(color: Theme.dose))
-        Button { picksTime = true } label: {
-            HStack(spacing: 6) {
-                Text(when.label)
-                Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
-            }
-            .font(Theme.sans(16, .medium, relativeTo: .callout))
-            .foregroundStyle(Theme.dose)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("وقت الجرعة: " + when.label)
     }
+
+    private var date: Date { Date().addingTimeInterval(-Double(minutesAgo) * 60) }
 
     @ViewBuilder private func logged(_ dose: Dose) -> some View {
         Label { Text("سُجّلت \(Say.units(dose.units, subject: true))") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.land) }
@@ -98,13 +91,13 @@ struct DoseCard: View {
     }
 
     private func save() {
-        if let same = model.looksRepeated(units, at: when.date(now: Date())) { repeated = same } else { commit() }
+        if let same = model.looksRepeated(units, at: date) { repeated = same } else { commit() }
     }
 
     private func commit() {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        model.log(units: units, at: when.date(now: Date()))
-        when = .ago(0)
+        model.log(units: units, at: date)
+        minutesAgo = 0
         touched = false
     }
 }

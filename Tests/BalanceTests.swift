@@ -65,11 +65,4 @@ final class BalanceTests: XCTestCase {
         XCTAssertEqual([1, 2, 4, 12].map { Say.shots($0) }, ["إبرة واحدة", "إبرتين", "4 إبر", "12 إبرة"])
         XCTAssertEqual([1, 2].map { Say.shots($0, subject: true) }, ["إبرة", "إبرتان"])
     }
-
-    func testWhenADoseWasTaken() {
-        let now = at(20, 15)
-        XCTAssertEqual(DoseWhen.ago(5).date(now: now), at(20, 14, 55))
-        XCTAssertEqual(DoseWhen.at(at(20, 11, 18)).date(now: now), at(20, 11, 18))
-        XCTAssertEqual(DoseWhen.at(at(20, 16)).date(now: now), now, "never in the future")
-    }
 }

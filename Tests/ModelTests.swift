@@ -147,7 +147,7 @@ final class ModelTests: XCTestCase {
         let m = try model(), d = m.log(units: 7, at: Date().addingTimeInterval(-300))
         m.remove(d.id)
         XCTAssertEqual(m.doses, [])
-        XCTAssertEqual(m.justRemoved, d)
+        XCTAssertEqual(m.justRemoved?.id, d.id)
         m.restore()
         XCTAssertEqual(m.doses.map(\.units), [7])
         XCTAssertEqual(m.doses.first?.id, d.id)

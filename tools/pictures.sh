@@ -26,7 +26,6 @@ sim 90 xcrun simctl launch "$ID" com.z8es.sukkari -demo >/dev/null; sleep $(( 5 
 shoot "$ID" now
 shoot "$ID" balance -scroll 1
 shoot "$ID" doses -scroll 2
-shoot "$ID" time -time
 shoot "$ID" day -day
 shoot "$ID" touched -touched
 shoot "$ID" falling -falling

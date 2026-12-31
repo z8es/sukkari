@@ -68,15 +68,3 @@ struct DoseTally: Equatable {
         return DoseTally(today: day(midnight), days: byDay.keys.filter { $0 < midnight }.sorted().map(day))
     }
 }
-
-/// When a dose was taken: so many minutes before it is saved, or at a set time.
-enum DoseWhen: Equatable {
-    case ago(Int), at(Date)
-
-    func date(now: Date) -> Date {
-        switch self {
-        case .ago(let m): return now.addingTimeInterval(-Double(m) * 60)
-        case .at(let d): return min(d, now)
-        }
-    }
-}

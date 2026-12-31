@@ -54,17 +54,12 @@ final class TouchTests: XCTestCase {
         XCTAssertLessThan(wheel.frame.minY, top - 60, "a swipe on the chart moves the page")
     }
 
-    /// Backdated by five minutes in two touches; and by an exact time.
+    /// Three minutes ago is one touch.
     func testWhenItWasTaken() {
         XCTAssertTrue(wheel.waitForExistence(timeout: 240))
-        button("وقت الجرعة").tap()
-        XCTAssertTrue(button("قبل 5 دقائق").waitForExistence(timeout: 20))
-        sleep(1)
-        shoot("3-time")
-        button("قبل 5 دقائق").tap()
+        button("قبل 3 د").tap()
         sleep(1)
         shoot("4-ago")
-        XCTAssertTrue(button("وقت الجرعة").label.contains("قبل 5 دقائق"))
         button("سجّل ").tap()
         XCTAssertTrue(text("سُجّلت").waitForExistence(timeout: 20))
         shoot("5-logged")
