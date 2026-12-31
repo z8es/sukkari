@@ -217,7 +217,7 @@ struct InsightReport: Equatable {
                                    a1c: A1cEstimate.make(readings: readings, labs: labs, now: now), day: DayBand.typicalDay(r30, calendar: calendar),
                                    outcomes: outcomes, insights: [], historyDays: Double(readings.count) / 288,
                                    night: NightCheck.record(last(60), bedtime: rules.bedtime, calendar: calendar))
-        report.insights = find(r30: r30, s14: s14, before: sBefore, outcomes: outcomes, calendar: calendar).sorted { $0.weight > $1.weight }
+        report.insights = find(r30: r30, s14: s14, before: sBefore, outcomes: outcomes, tally: DoseTally.make(doses: doses, now: now, calendar: calendar), calendar: calendar).sorted { $0.weight > $1.weight }
         return report
     }
 
@@ -228,7 +228,7 @@ struct InsightReport: Equatable {
 
     private static func percent(_ x: Double) -> String { "\(Int((x * 100).rounded()))%" }
 
-    static func find(r30: [GlucoseReading], s14: Stats, before: Stats, outcomes: [DoseOutcome], calendar: Calendar) -> [Insight] {
+    static func find(r30: [GlucoseReading], s14: Stats, before: Stats, outcomes: [DoseOutcome], tally: DoseTally, calendar: Calendar) -> [Insight] {
         var out: [Insight] = []
         let days = Set(r30.map { calendar.startOfDay(for: $0.date) }).count
         let lows = Self.lows(r30)
@@ -248,6 +248,19 @@ struct InsightReport: Equatable {
             }
             if s14.cv > 0.36 {
                 out.append(.init(id: "cv", tone: .attention, title: "تذبذب أعلى من المستقر", detail: "معامل التذبذب \(percent(s14.cv))، والمستقر 36% أو أقل.", weight: 60))
+            }
+        }
+
+        // The three hours that swing most, against the three that swing least.
+        if days >= 14 {
+            var byHour = [[GlucoseReading]](repeating: [], count: 24)
+            for r in r30 { byHour[calendar.component(.hour, from: r.date)].append(r) }
+            let swing = (0..<24).map { h in Stats(byHour[h] + byHour[(h + 1) % 24] + byHour[(h + 2) % 24]) }
+            let full = swing.indices.filter { swing[$0].count >= 14 * 18 }
+            if full.count == 24, let most = full.max(by: { swing[$0].cv < swing[$1].cv }), let least = full.min(by: { swing[$0].cv < swing[$1].cv }),
+               swing[most].cv >= Stats.swingBest, swing[most].cv >= swing[least].cv + 0.08 {
+                out.append(.init(id: "swing-hours", tone: swing[most].cv > Stats.swingGoal ? .attention : .info, title: "أكثر تذبذبك \(window(most, 3))",
+                                 detail: "التذبذب فيها \(percent(swing[most].cv))، وأهدأ ساعاتك \(window(least, 3)): \(percent(swing[least].cv)).", weight: 48))
             }
         }
 
@@ -319,6 +332,17 @@ struct InsightReport: Equatable {
             } else if nights == 0 {
                 out.append(.init(id: "nights", tone: .good, title: "ليالٍ بلا هبوط", detail: "لا هبوط بين منتصف الليل و8 صباحاً في آخر \(Say.days(days)).", weight: 14))
             }
+        }
+
+        // Units a day over the last two weeks, against the two before.
+        func average(_ from: Int, _ to: Int) -> Double? {
+            guard let a = calendar.date(byAdding: .day, value: -from, to: tally.today.date), let b = calendar.date(byAdding: .day, value: -to, to: tally.today.date) else { return nil }
+            let some = tally.days.filter { $0.date >= a && $0.date < b }
+            return some.count >= 10 ? Double(some.reduce(0) { $0 + $1.units }) / Double(some.count) : nil
+        }
+        if let new = average(14, 0), let old = average(28, 14), abs(new / old - 1) >= 0.12 {
+            out.append(.init(id: "units", tone: .info, title: "جرعاتك اليومية \(new > old ? "زادت" : "نقصت") \(percent(abs(new / old - 1)))",
+                             detail: "متوسطك في آخر أسبوعين \(Say.decimal(new)) وحدة في اليوم، وكان \(Say.decimal(old)) في الأسبوعين قبلهما. اذكرها لطبيبك في زيارتك.", weight: 45))
         }
 
         // Against the two weeks before.

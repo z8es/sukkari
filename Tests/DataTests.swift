@@ -135,6 +135,28 @@ final class DataTests: XCTestCase {
         XCTAssertFalse(rep.insights.contains { $0.detail.contains("nan") || $0.title.contains("nan") })
     }
 
+    /// Afternoons that swing and a fortnight of larger doses are both named, with their numbers.
+    func testFindsTheSwingAndTheChangeInUnits() throws {
+        let cal = riyadh, end = cal.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 12))!, midnight = cal.startOfDay(for: end)
+        let readings = (0..<(30 * 288)).map { i -> GlucoseReading in
+            let d = end.addingTimeInterval(-Double(30 * 288 - 1 - i) * 300), h = cal.component(.hour, from: d)
+            return .init(date: d, mgdl: (15..<18).contains(h) ? (i / 9 % 2 == 0 ? 75 : 175) : 110 + i % 9, rate: nil)
+        }
+        let doses = (1...28).flatMap { n -> [Dose] in
+            let day = cal.date(byAdding: .day, value: -n, to: midnight)!
+            return [9.0, 14, 21].map { Dose(date: day.addingTimeInterval($0 * 3600), units: n <= 14 ? 10 : 8) }
+        } + [Dose(date: midnight.addingTimeInterval(9 * 3600), units: 2)] // today is not over and must not pull the average down
+        let found = InsightReport.make(readings: readings, doses: doses, labs: [], rules: .init(), now: end, calendar: cal).insights
+        let swing = try XCTUnwrap(found.first { $0.id == "swing-hours" }), units = try XCTUnwrap(found.first { $0.id == "units" })
+        XCTAssertEqual(swing.title, "أكثر تذبذبك بين 3 م و6 م")
+        XCTAssertEqual(swing.tone, .attention)
+        XCTAssertEqual(units.title, "جرعاتك اليومية زادت 25%")
+        XCTAssertTrue(units.detail.contains("30 وحدة في اليوم، وكان 24 "), units.detail)
+        // The same doses all along say nothing.
+        let even = doses.map { Dose(date: $0.date, units: 8) }
+        XCTAssertNil(InsightReport.make(readings: readings, doses: even, labs: [], rules: .init(), now: end, calendar: cal).insights.first { $0.id == "units" })
+    }
+
     func testEmptyHistoryDoesNotCrash() {
         let rep = InsightReport.make(readings: [], doses: [], labs: [], rules: .init(), now: t0)
         XCTAssertNil(rep.a1c)

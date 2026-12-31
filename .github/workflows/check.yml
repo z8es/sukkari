@@ -1,14 +1,15 @@
-# Whenever the code changes, on five Macs at once: a build for the phone the way it is sent, unsigned; the engine's tests; every
-# widget drawn; every screen photographed; the first screen pressed and turned. Readings are invented. What each finds comes back on a branch of its own.
+# Whenever the code changes, on a Mac each: the first screen pressed and turned; every screen photographed; a build for the phone the way
+# it is sent, unsigned; the engine's tests. The widgets are drawn when asked for: parts = ["widgets"]. Readings are invented. What each part
+# finds comes back on a branch of its own.
 # These Macs are free but their simulators are slow, so the limits are long.
 name: check
 on:
   push: { branches: [main], paths-ignore: ["**.md", "private.box"] }
-  workflow_dispatch: {}
+  workflow_dispatch: { inputs: { parts: { description: "touch, screens, phone, tests, widgets", default: '["widgets"]' } } }
 permissions: { contents: write }
 jobs:
   look:
-    strategy: { fail-fast: false, matrix: { part: [touch, screens, phone, tests, widgets] } }
+    strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(inputs.parts || '[\"touch\", \"screens\", \"phone\", \"tests\"]') }}" } }
     name: ${{ matrix.part }}
     runs-on: xcode-27
     timeout-minutes: 90
