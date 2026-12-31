@@ -87,7 +87,7 @@ final class DataTests: XCTestCase {
     func testExpectedA1c() throws {
         let r = flat(154, days: 95, ending: t0)
         let a = try XCTUnwrap(A1cEstimate.make(readings: r, labs: [], now: t0))
-        XCTAssertEqual(a.value, 3.31 + 0.02392 * 154, accuracy: 1e-9)
+        XCTAssertEqual(a.value, 1 / (15.36 / 154 + 0.0426), accuracy: 1e-9)
         XCTAssertTrue(a.ready)
         // A lab that read half a point higher pulls the estimate half of the way.
         let withLab = try XCTUnwrap(A1cEstimate.make(readings: r, labs: [.init(date: t0.addingTimeInterval(-20 * 86400), a1c: a.value + 0.5)], now: t0))
@@ -100,7 +100,22 @@ final class DataTests: XCTestCase {
     func testRecentWeeksCountMore() throws {
         let r = flat(200, days: 30, ending: t0.addingTimeInterval(-60 * 86400)) + flat(200, days: 30, ending: t0.addingTimeInterval(-30 * 86400)) + flat(100, days: 30, ending: t0)
         let a = try XCTUnwrap(A1cEstimate.make(readings: r, labs: [], now: t0))
-        XCTAssertEqual(a.value, Stats.gmi(mean: 150), accuracy: 0.01)
+        XCTAssertEqual(a.value, Stats.a1c(mean: 150), accuracy: 0.01)
+    }
+
+    /// The two numbers are not the same thing, and only one of them is the expected lab result.
+    func testGmiIsNotTheA1c() throws {
+        let a = try XCTUnwrap(A1cEstimate.make(readings: flat(113, days: 95, ending: t0), labs: [], now: t0))
+        XCTAssertEqual(a.value, 5.60, accuracy: 0.005)
+        XCTAssertEqual(a.gmi, 6.01, accuracy: 0.005)
+        XCTAssertEqual(a.average, 113, accuracy: 1e-9)
+        // The same equation in the units of the paper: mmol/mol from mmol/L, then to percent.
+        for mean in [70.0, 113, 154, 200, 280] {
+            let paper = 1 / (0.07808 / (mean / 18.016) + 0.003889) - 23.497
+            XCTAssertEqual(Stats.a1c(mean: mean), paper * 0.09148 + 2.152, accuracy: 0.02)
+        }
+        // And near the table every lab uses: 126 is 6%, 154 is 7%, 183 is 8%.
+        for (mean, table) in [(126.0, 6.0), (154, 7), (183, 8)] { XCTAssertEqual(Stats.a1c(mean: mean), table, accuracy: 0.15) }
     }
 
     func testStats() {

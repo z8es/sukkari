@@ -148,7 +148,7 @@ enum CoachBrief {
     - If the latest reading is under 70 or he describes symptoms of a low, that comes first: fast sugar now according to his plan, recheck in 15 minutes, and only then anything else. If he cannot swallow, is confused or alone and getting worse, or has high glucose with vomiting, heavy breathing or ketones: call 997 now.
     - Sensor readings run some minutes behind blood. When symptoms and sensor disagree, a finger stick decides.
     - His time below 70 matters more than a lower average. Never praise a low average that comes with lows, and never encourage eating less, skipping meals or chasing a lower number.
-    - The expected A1c is an estimate; the lab result decides.
+    - The expected A1c is an estimate; the lab result decides. GMI is a different number, the one Clarity prints, and it reads higher than the lab when the average is low. Never call it A1c.
     """
 
     private static func r(_ x: Double, _ places: Double = 10) -> Double { (x * places).rounded() / places }
@@ -186,7 +186,7 @@ enum CoachBrief {
             }
             d["periods"] = Dictionary(uniqueKeysWithValues: rep.periods.map { ("\($0.key)_days", stats($0.value)) })
             d["two_weeks_before"] = stats(rep.before14)
-            if let a = rep.a1c { d["expected_a1c"] = ["percent": r(a.value), "sensor_only": r(a.sensorOnly), "lab_results_used": a.labs, "days_of_data": Int(a.days)] as [String: Any] }
+            if let a = rep.a1c { d["expected_a1c"] = ["percent": r(a.value), "sensor_only": r(a.sensorOnly), "lab_results_used": a.labs, "days_of_data": Int(a.days), "gmi_as_clarity_prints_it": r(a.gmi)] as [String: Any] }
             d["typical_day_30_days"] = rep.day.filter { $0.minute % 60 == 0 }.map { "\($0.minute / 60)h median \(Int($0.p50)) (\(Int($0.p5))-\(Int($0.p95)))" }
             let groups = Dictionary(grouping: rep.outcomes.filter { $0.dose.units >= 4 }, by: \.time)
             d["after_doses_of_4u_or_more_60_days"] = groups.map { k, v in

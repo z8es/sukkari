@@ -43,8 +43,13 @@ struct Stats: Equatable {
         veryHigh = Double(zones[4]) / n
     }
 
-    /// Glucose Management Indicator: Bergenstal et al., Diabetes Care 2018.
+    /// Glucose Management Indicator, the figure Clarity prints: Bergenstal et al., Diabetes Care 2018.
+    /// Not the A1c: when the lab says less than 6%, it runs about 0.4 higher (ADA Standards of Care 2027, section 6).
     static func gmi(mean: Double) -> Double { 3.31 + 0.02392 * mean }
+
+    /// The A1c a lab would be expected to find for this average: the updated equation, Diabetologia 2026,
+    /// which stayed within 0.1 of the lab on average from low to high in 18,860 people.
+    static func a1c(mean: Double) -> Double { mean > 0 ? 1 / (15.36 / mean + 0.0426) : 0 }
 }
 
 /// The expected lab result, and how it was reached.
@@ -56,6 +61,9 @@ struct A1cEstimate: Equatable {
     var correction: Double
     var labs: Int
     var days: Double
+    /// Plain average of the last 90 days and its GMI, as Clarity prints them.
+    var average: Double
+    var gmi: Double { Stats.gmi(mean: average) }
     var ready: Bool { days >= 14 }
 
     /// Recent weeks count more, as they do in the blood: half from the last 30 days, a quarter from each 30 before.
@@ -67,7 +75,8 @@ struct A1cEstimate: Equatable {
         }
         // One lab result is trusted halfway, two for two thirds: the gap is personal but not perfectly steady.
         let correction = gaps.isEmpty ? 0 : min(max(mean(gaps) * Double(gaps.count) / Double(gaps.count + 1), -1.5), 1.5)
-        return A1cEstimate(value: base.value + correction, sensorOnly: base.value, correction: correction, labs: gaps.count, days: base.days)
+        let quarter = readings.filter { $0.date > now.addingTimeInterval(-90 * 86400) && $0.date <= now }.map { Double($0.mgdl) }
+        return A1cEstimate(value: base.value + correction, sensorOnly: base.value, correction: correction, labs: gaps.count, days: base.days, average: mean(quarter))
     }
 
     private static func raw(_ readings: [GlucoseReading], now: Date) -> (value: Double, days: Double)? {
@@ -82,7 +91,7 @@ struct A1cEstimate: Equatable {
             days += Double(part.count) / 288
         }
         guard weights > 0 else { return nil }
-        return (Stats.gmi(mean: total / weights), days)
+        return (Stats.a1c(mean: total / weights), days)
     }
 }
 

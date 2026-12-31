@@ -75,8 +75,8 @@ final class AlmanacTests: XCTestCase {
         XCTAssertEqual(a.weeks.count, 12)
         XCTAssertEqual(a.weeks.first, 150)
         XCTAssertEqual(a.weeks.last, 120)
-        XCTAssertEqual(a.a1c!.before!, Stats.gmi(mean: 150), accuracy: 0.02)
-        XCTAssertEqual(a.a1c!.value, Stats.gmi(mean: 135), accuracy: 0.03)
+        XCTAssertEqual(a.a1c!.before!, Stats.a1c(mean: 150), accuracy: 0.02)
+        XCTAssertEqual(a.a1c!.value, Stats.a1c(mean: 135), accuracy: 0.03)
         XCTAssertTrue(a.a1c!.isReady)
     }
 

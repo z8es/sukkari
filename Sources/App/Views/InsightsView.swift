@@ -70,9 +70,14 @@ struct InsightsView: View {
                 }
                 .environment(\.layoutDirection, .leftToRight)
                 .frame(height: 72)
+                HStack(spacing: 26) {
+                    figure("متوسطك", "\(Int(a.average.rounded()))")
+                    figure("مؤشر GMI في Clarity", String(format: "%.1f%%", a.gmi))
+                }
+                .padding(.vertical, 6)
                 Text(a.labs > 0
                      ? "من \(Say.days(Int(a.days))) من القراءات، ومعدّل على \(a.labs == 1 ? "نتيجة مختبر واحدة لك" : "\(a.labs) من نتائج مختبرك"). الحساس وحده يعطي \(String(format: "%.1f", a.sensorOnly))%."
-                     : "من \(Say.days(Int(a.days))) من القراءات. قد يختلف المختبر بنحو نصف درجة. أضف آخر نتيجة مختبر ليصبح التقدير أقرب إليك.")
+                     : "تقدير من \(Say.days(Int(a.days)))، وقد يختلف المختبر بنحو نصف درجة. أضف آخر نتيجة مختبر ليصبح أقرب إليك.")
                     .font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("يحتاج 14 يوماً من القراءات. لديك الآن \(Say.days(Int(r.a1c?.days ?? r.historyDays))).").font(Theme.sans(16)).foregroundStyle(Theme.soft)
