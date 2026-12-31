@@ -1,0 +1,124 @@
+import XCTest
+@testable import Sukkari
+
+/// The whole path a reading and a dose take, without Bluetooth or notifications.
+final class ModelTests: XCTestCase {
+    private func model(_ defaults: UserDefaults? = nil) throws -> AppModel {
+        let d = defaults ?? UserDefaults(suiteName: UUID().uuidString)!
+        d.set("DXCM00", forKey: "sensorID")
+        SharedBox.inbox().forEach { SharedBox.remove($0.id) }
+        return AppModel(defaults: d, database: try Database(url: nil), live: false)
+    }
+
+    private func series(_ values: [Int], endingAt end: Date) -> [GlucoseReading] {
+        values.enumerated().map { i, v in GlucoseReading(date: end.addingTimeInterval(Double(i - values.count + 1) * 300), mgdl: v, rate: i == 0 ? nil : Double(v - values[i - 1]) / 5) }
+    }
+
+    func testAReadingIsStoredShownAndJudged() throws {
+        let m = try model(), now = Date()
+        let all = series(Array(repeating: 108, count: 18) + [124, 142], endingAt: now.addingTimeInterval(-20))
+        m.receive(Array(all.prefix(18)), live: false)
+        XCTAssertEqual(try m.database.alerts(from: .distantPast).count, 0)
+        m.receive([all[18]], live: true)
+        m.receive([all[19]], live: true)
+        XCTAssertEqual(m.liveReading(at: now)?.mgdl, 142)
+        XCTAssertEqual(m.forecast?.from, 142)
+        XCTAssertEqual(try m.database.alerts(from: .distantPast).map(\.kind), ["risingNoDose"])
+        XCTAssertNil(m.liveReading(at: now.addingTimeInterval(12 * 60)), "an old number is never shown as current")
+        // The same reading again changes nothing.
+        m.receive([all[19]], live: true)
+        XCTAssertEqual(try m.database.alerts(from: .distantPast).count, 1)
+        XCTAssertEqual(try m.database.readings(from: .distantPast).count, 20)
+    }
+
+    func testLateReadingsAreNotAnnounced() throws {
+        let m = try model()
+        m.receive(series([120, 112, 100, 86, 74, 66, 60, 61, 70, 84, 95], endingAt: Date().addingTimeInterval(-40 * 60)), live: false)
+        XCTAssertEqual(try m.database.alerts(from: .distantPast).count, 0, "a low that is already over is history, not news")
+    }
+
+    func testDoseFromTheWheel() throws {
+        let m = try model()
+        let d = m.log(units: 6)
+        XCTAssertEqual(m.justLogged, d)
+        XCTAssertEqual(m.activeDoses(at: Date()).map(\.units), [6])
+        XCTAssertNotNil(m.looksRepeated(6), "the same number again within minutes is questioned")
+        XCTAssertNil(m.looksRepeated(5))
+        XCTAssertEqual(m.activeDoses(at: Date().addingTimeInterval(181 * 60)), [])
+        m.remove(d.id)
+        XCTAssertEqual(m.doses, [])
+        XCTAssertNil(m.justLogged)
+        XCTAssertEqual(m.log(units: 99).units, 40)
+    }
+
+    func testNoUsualDoseIsShownBesideALow() throws {
+        let m = try model(), now = Date()
+        for d in 1...20 { try m.database.save(Dose(date: now.addingTimeInterval(-Double(d) * 86400), units: 9)) }
+        m.receive(series(Array(repeating: 124, count: 20), endingAt: now.addingTimeInterval(-20)), live: false)
+        XCTAssertEqual(m.usualUnits(), 9)
+        let falling = try model()
+        for d in 1...20 { try falling.database.save(Dose(date: now.addingTimeInterval(-Double(d) * 86400), units: 9)) }
+        falling.receive(series(Array(repeating: 124, count: 12) + [118, 110, 101, 92, 84, 77], endingAt: now.addingTimeInterval(-20)), live: false)
+        XCTAssertEqual(falling.usualUnits(), 1)
+        XCTAssertEqual(falling.snapshot().usualUnits, 1)
+    }
+
+    func testWorkingDosesInWords() {
+        func doses(_ u: [Int]) -> [Dose] { u.map { Dose(date: Date(), units: $0) } }
+        XCTAssertEqual(DoseCard.working(doses([6])), "جرعة 6 وحدات تعمل")
+        XCTAssertEqual(DoseCard.working(doses([6, 2])), "جرعتان تعملان، آخرها وحدتان")
+        XCTAssertEqual(DoseCard.working(doses([6, 2, 3])), "3 جرعات تعمل، آخرها 3 وحدات")
+    }
+
+    func testDoseFromAWidgetReachesTheApp() throws {
+        let m = try model(), d = Dose(date: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded()), units: 5, source: .widget)
+        SharedBox.put(d)
+        XCTAssertEqual(SharedBox.read().doses.last?.id, d.id, "the widget shows it at once")
+        m.appeared()
+        XCTAssertEqual(m.doses.map(\.id), [d.id])
+        XCTAssertEqual(SharedBox.inbox(), [])
+    }
+
+    func testWidgetNumberStartsFromTheUsualDoseAndStaysInRange() {
+        DosePad.clear()
+        XCTAssertEqual(DosePad.current(usual: 7), 7)
+        XCTAssertEqual(DosePad.current(usual: 70), 40)
+        DosePad.step(1)
+        let chosen = DosePad.current(usual: 7)
+        XCTAssertEqual(DosePad.current(usual: 30), chosen, "a number he is choosing is kept")
+        XCTAssertEqual(DosePad.current(usual: 30, now: Date().addingTimeInterval(601)), 30, "and forgotten after ten minutes")
+        DosePad.clear()
+    }
+
+    func testSettingsKeepOldChoicesWhenNewOnesAppear() throws {
+        let old = #"{"caution":"careful","rules":{"high":180,"doseMinutes":240},"finishedSetup":true}"#
+        let s = try XCTUnwrap(AppSettings.read(Data(old.utf8)))
+        XCTAssertEqual(s.caution, .careful)
+        XCTAssertEqual(s.rules.high, 180)
+        XCTAssertEqual(s.rules.doseMinutes, 240)
+        XCTAssertEqual(s.rules.low, 70)
+        XCTAssertTrue(s.finishedSetup && s.rules.nightCheck)
+        XCTAssertNil(AppSettings.read(Data("nonsense".utf8)))
+    }
+
+    func testBriefCarriesTheNumbersAndNoKey() throws {
+        let m = try model()
+        m.receive(series(Array(repeating: 117, count: 20), endingAt: Date().addingTimeInterval(-30)), live: false)
+        m.log(units: 4)
+        let text = CoachBrief.data(m)
+        XCTAssertTrue(text.contains("\"mgdl\":117") && text.contains("4u"), text)
+        XCTAssertFalse(text.contains("sk-ant"))
+    }
+
+    func testScreenSaysWhatMatters() {
+        let now = Date(), r = GlucoseReading(date: now, mgdl: 96, rate: -1.6)
+        var f = Forecast(made: now, from: 96, middle: (1...12).map { 96 - Double($0) * 4 }, lower: Array(repeating: 60, count: 12), upper: Array(repeating: 130, count: 12), lowSoon: 0.4, lowHour: 0.6)
+        let falling = Outlook.words(reading: r, forecast: f, threshold: 0.35, status: .following, known: true, last: r, now: now)
+        XCTAssertTrue(falling.title.contains("60%") && falling.detail.contains("35 دقيقة"), "\(falling)")
+        f.lowHour = 0.02
+        f.middle = Array(repeating: 101, count: 12)
+        XCTAssertEqual(Outlook.words(reading: r, forecast: f, threshold: 0.35, status: .following, known: true, last: r, now: now).title, "لا يُتوقع هبوط خلال ساعة")
+        XCTAssertEqual(Outlook.words(reading: .init(date: now, mgdl: 61, rate: -1), forecast: f, threshold: 0.35, status: .following, known: true, last: r, now: now).title, "تحت 70 الآن")
+        XCTAssertTrue(Outlook.words(reading: nil, forecast: nil, threshold: 0.35, status: .following, known: true, last: r, now: now).detail.contains("متوقفة"))
+    }
+}

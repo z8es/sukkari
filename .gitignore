@@ -1,0 +1,10 @@
+*.xcodeproj/
+Generated/
+build/
+.DS_Store
+Shared/Fonts/
+Private/
+*.p8
+*.p12
+*.pem
+*.mobileprovision

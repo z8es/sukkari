@@ -1,0 +1,18 @@
+# Signs the app and sends it to TestFlight. Starts only by hand.
+name: testflight
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
+concurrency: { group: testflight }
+jobs:
+  testflight:
+    runs-on: xcode-27
+    timeout-minutes: 50
+    steps:
+      - name: Code
+        run: git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+      - name: Sign and send
+        env:
+          APPLE_KEY: ${{ secrets.APPLE_KEY }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ vars.APPLE_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ vars.APPLE_ISSUER_ID }}
+        run: bash tools/testflight.sh

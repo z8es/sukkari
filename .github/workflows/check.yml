@@ -1,0 +1,43 @@
+# Compiles and tests the app and photographs every screen, with invented readings, whenever the code changes.
+# The log and the pictures come back on the branch ci-results.
+name: check
+on:
+  push: { branches: [main], paths-ignore: ["**.md"] }
+  workflow_dispatch: {}
+permissions: { contents: write }
+concurrency: { group: check, cancel-in-progress: true }
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 50
+    steps:
+      - name: Code
+        run: git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+      - name: Fonts
+        env: { APPLE_KEY: "${{ secrets.APPLE_KEY }}" }
+        run: |
+          [ -n "$APPLE_KEY" ] || { echo "No key: the system font stands in."; exit 0; }
+          python3 -m venv /tmp/py && /tmp/py/bin/pip install -q cryptography
+          echo "private.box is sealed to $(/tmp/py/bin/python tools/private.py address)"
+          [ -f private.box ] || exit 0
+          /tmp/py/bin/python tools/private.py open /tmp/private && mkdir -p Shared/Fonts && cp /tmp/private/*.otf Shared/Fonts/
+      - name: Generate the Xcode project
+        run: |
+          xcodebuild -version; swift --version 2>&1 | head -1
+          which xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q xcodegen
+          xcodegen generate
+      - name: Test
+        run: bash tools/test.sh
+      - name: Pictures of every screen
+        if: success() || failure()
+        continue-on-error: true
+        timeout-minutes: 12
+        run: test -d build/dd/Build/Products && bash tools/pictures.sh | grep -v "^PIC "
+      - name: Send the log and pictures back
+        if: always()
+        run: |
+          mkdir -p /tmp/out && cp -R build/shots build/test.log /tmp/out/ 2>/dev/null || true
+          cd /tmp/out && git init -q -b ci-results && git config user.name ci && git config user.email ci@users.noreply.github.com
+          echo "$GITHUB_REF_NAME $GITHUB_SHA ${{ job.status }}" > run.txt
+          git add -A && git commit -qm "Results of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-results
