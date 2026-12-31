@@ -73,8 +73,8 @@ struct DoseCard: View {
                 }
                 .font(Theme.sans(14, .medium, relativeTo: .subheadline))
                 .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
                 ProgressView(value: min(1, max(0, now.timeIntervalSince(last.date) / end.timeIntervalSince(last.date)))).tint(Theme.dose)
             }
         } else {

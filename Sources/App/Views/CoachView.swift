@@ -110,7 +110,7 @@ struct CoachView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(fromUser ? 14 : 0)
                 .background(fromUser ? Theme.dose.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            if let date, !fromUser { Text("\(Say.day(date))، \(Say.clock(date))").font(Theme.sans(12, relativeTo: .caption2)).foregroundStyle(Theme.soft) }
+            if let date, !fromUser { Text(Say.line(Say.day(date) + "،", Say.clock(date))).font(Theme.sans(12, relativeTo: .caption2)).foregroundStyle(Theme.soft) }
         }
     }
 }
