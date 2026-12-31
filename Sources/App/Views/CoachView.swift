@@ -89,7 +89,7 @@ struct CoachView: View {
                             .padding(.top, 24)
                         }
                         ForEach(coach.lines) { line($0.text, fromUser: $0.fromUser, date: $0.date) }
-                        if coach.isWaiting { HStack(spacing: 10) { ProgressView(); Text("وصلت Claude. الرد يأخذ نحو دقيقة، ويصلك إشعار به.").font(Theme.sans(16)).foregroundStyle(Theme.soft) } }
+                        if coach.isWaiting { HStack(spacing: 10) { ProgressView(); Text("وصلت Claude. الرد غالباً خلال نصف دقيقة، ويصلك إشعار به.").font(Theme.sans(16)).foregroundStyle(Theme.soft) } }
                         if coach.isBusy {
                             if coach.writing.isEmpty { HStack(spacing: 10) { ProgressView(); Text("يقرأ بياناتك").font(Theme.sans(16)).foregroundStyle(Theme.soft) } } else { line(coach.writing, fromUser: false, date: nil) }
                         }

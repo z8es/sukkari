@@ -129,7 +129,7 @@ struct MealCard: View {
             }
             .padding(18).background(Theme.card, in: RoundedRectangle(cornerRadius: 20)).padding(28)
         } else if isAsking {
-            HStack(spacing: 10) { ProgressView(); Text(model.coach.hasKey ? "أحسب الكارب" : "أحسب الكارب، نحو دقيقة").font(Theme.sans(17, .bold)).foregroundStyle(Theme.ink) }
+            HStack(spacing: 10) { ProgressView(); Text(model.coach.hasKey ? "أحسب الكارب" : "أحسب الكارب، نحو نصف دقيقة").font(Theme.sans(17, .bold)).foregroundStyle(Theme.ink) }
                 .padding(.horizontal, 20).frame(height: 50).background(Theme.card.opacity(0.94), in: Capsule())
         } else if !model.coach.canAsk {
             VStack(spacing: 10) {

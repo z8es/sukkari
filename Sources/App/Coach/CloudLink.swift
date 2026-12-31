@@ -293,7 +293,7 @@ final class CloudLink: ObservableObject {
         guard beat == nil else { return }
         beat = Task { @MainActor in
             while waitsUntil > Date() {
-                try? await Task.sleep(for: .seconds(5))
+                try? await Task.sleep(for: .seconds(3))
                 if UIApplication.shared.applicationState == .active { sync() }
             }
             beat = nil
