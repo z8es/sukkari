@@ -189,7 +189,7 @@ struct MealCard: View {
                 if let image { Image(uiImage: image).resizable().scaledToFill().frame(width: 54, height: 54).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(g.name).font(Theme.sans(19, .bold, relativeTo: .title3)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(fatty ? "دهنية، قد ترفعك بعد 3 ساعات" : "ليست دهنية").font(Theme.sans(14, relativeTo: .subheadline)).foregroundStyle(fatty ? Theme.high : Theme.soft)
+                    Text(fatty ? "دهنية، قد ترفعك بعد 3 ساعات" : g.carbsHigh > 0 ? "ليست دهنية" : "بدون تقدير").font(Theme.sans(14, relativeTo: .subheadline)).foregroundStyle(fatty ? Theme.high : Theme.soft)
                 }
                 Spacer(minLength: 0)
                 Button(action: close) { Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.soft).frame(width: 44, height: 44) }.accessibilityLabel("إغلاق")

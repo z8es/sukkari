@@ -60,13 +60,13 @@ struct DoseCard: View {
         .buttonStyle(Solid(color: Theme.dose))
         HStack(spacing: 8) {
             Button(action: openCamera) { small("وجبة", "camera.fill", Theme.dose) }.accessibilityLabel("صوّر وجبتك")
-            Button { UINotificationFeedbackGenerator().notificationOccurred(.success); model.takeSugar() } label: { small("\(Meal.fastGrams) غ", "bolt.fill", Theme.high) }.accessibilityLabel("أخذت \(Meal.fastGrams) غ كارب سريع")
+            Button { UINotificationFeedbackGenerator().notificationOccurred(.success); model.takeSugar() } label: { small("\(Meal.fastGrams) غ سريع", "bolt.fill", Theme.high) }.accessibilityLabel("أخذت \(Meal.fastGrams) غ كارب سريع")
         }
         .buttonStyle(.plain)
     }
 
     private func small(_ text: String, _ symbol: String, _ color: Color) -> some View {
-        HStack(spacing: 6) { Image(systemName: symbol).font(.system(size: 15, weight: .bold)); Text(text).font(Theme.sans(17, .bold)).lineLimit(1).minimumScaleFactor(0.8) }
+        HStack(spacing: 6) { Image(systemName: symbol).font(.system(size: 15, weight: .bold)); Text(text).font(Theme.sans(16, .bold)).lineLimit(1).minimumScaleFactor(0.75) }
             .foregroundStyle(color).padding(.horizontal, 6)
             .frame(maxWidth: .infinity, minHeight: 50).background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous)).contentShape(Rectangle())
     }
