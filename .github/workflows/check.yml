@@ -48,10 +48,14 @@ jobs:
   again:
     # GitHub drops a job that no Mac has taken within 15 minutes. When asked to, ask again.
     needs: look
-    if: ${{ always() && needs.look.result == 'cancelled' && inputs.tries > 0 }}
+    if: ${{ always() && needs.look.result != 'success' && inputs.tries > 0 }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions: { actions: write }
     steps:
-      - run: gh workflow run check.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f parts="$PARTS" -f tries=$((TRIES - 1))
+      - run: |
+          # Only a job that no Mac ever took is asked for again; one that ran and failed is not.
+          N=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '[.jobs[]|select(.conclusion=="cancelled" and (.runner_name // "")=="")]|length')
+          [ "$N" -gt 0 ] || exit 0
+          gh workflow run check.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f parts="$PARTS" -f tries=$((TRIES - 1))
         env: { GH_TOKEN: "${{ github.token }}", TRIES: "${{ inputs.tries }}", PARTS: "${{ inputs.parts }}" }
