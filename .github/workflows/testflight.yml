@@ -17,7 +17,7 @@ jobs:
   again:
     # GitHub drops a job that no Mac has taken within 15 minutes. Ask again, a few times at most.
     needs: testflight
-    if: ${{ !cancelled() && needs.testflight.result == 'cancelled' && inputs.tries > 0 }}
+    if: ${{ always() && needs.testflight.result == 'cancelled' && inputs.tries > 0 }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions: { actions: write }
