@@ -32,6 +32,11 @@ shoot "$ID" falling -falling
 shoot "$ID" insights -insights
 WAIT=11 shoot "$ID" insights-2 -insights -scroll 2
 WAIT=11 shoot "$ID" insights-3 -insights -scroll 4
+WAIT=11 shoot "$ID" meals -insights -scroll 7
+WAIT=11 shoot "$ID" steps -insights -scroll 8
+shoot "$ID" report -report
+shoot "$ID" meal -meal
+shoot "$ID" camera -camera
 shoot "$ID" coach -coach
 shoot "$ID" chat -chat
 shoot "$ID" setup -setup

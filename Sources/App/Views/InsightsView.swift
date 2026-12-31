@@ -6,6 +6,7 @@ struct InsightsView: View {
     @State private var period = 14
     @State private var addsLab = false
     @State private var showsDoses = false
+    @State private var showsReport = false
     @State private var explains = false
 
     var body: some View {
@@ -17,7 +18,9 @@ struct InsightsView: View {
                             a1c(r)
                             range(r).id(1)
                             findings(r).id(2)
+                            MealsSection().id(7)
                             typicalDay(r).id(3)
+                            ActivitySection().id(8)
                             DoseTrends(tally: model.tally).id(6)
                             AfterDose(outcomes: r.outcomes).id(4)
                             accuracy.id(5)
@@ -35,6 +38,9 @@ struct InsightsView: View {
             .background(Theme.paper.ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .principal) { Text("التحليل").font(Theme.sans(18, .bold)).foregroundStyle(Theme.ink) }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showsReport = true } label: { Image(systemName: "doc.text").foregroundStyle(Theme.ink) }.accessibilityLabel("التقرير")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showsDoses = true } label: { Image(systemName: "list.bullet").foregroundStyle(Theme.ink) }.accessibilityLabel("سجل الجرعات")
                 }
@@ -46,6 +52,10 @@ struct InsightsView: View {
         .onAppear { model.analyse() }
         .sheet(isPresented: $addsLab) { LabSheet() }
         .sheet(isPresented: $showsDoses) { DoseLog() }
+        .sheet(isPresented: $showsReport) { ReportView() }
+        #if DEBUG
+        .task { if Demo.has("report") { showsReport = true } }
+        #endif
     }
 
     private var empty: some View {
@@ -151,7 +161,7 @@ struct InsightsView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Text("ملاحظات من قراءاتك وليست تشخيصاً. أي تغيير في الأنسولين قراره مع طبيبك.").font(Theme.sans(13, relativeTo: .caption)).foregroundStyle(Theme.soft)
+            Text("ملاحظات من قراءاتك وليست تشخيصاً.").font(Theme.sans(13, relativeTo: .caption)).foregroundStyle(Theme.soft)
         }
     }
 

@@ -6,5 +6,19 @@ struct SukkariShortcuts: AppShortcutsProvider {
                     shortTitle: "سجّل جرعة", systemImageName: "syringe")
         AppShortcut(intent: OpenDialIntent(), phrases: ["افتح عجلة الجرعة في \(.applicationName)"],
                     shortTitle: "عجلة الجرعة", systemImageName: "dial.medium")
+        AppShortcut(intent: OpenCameraIntent(), phrases: ["صوّر وجبتي في \(.applicationName)", "صوّر الوجبة في \(.applicationName)"],
+                    shortTitle: "صوّر وجبتي", systemImageName: "camera")
+    }
+}
+
+/// One press to the camera, also from the Action button and Back Tap.
+struct OpenCameraIntent: AppIntent {
+    static var title: LocalizedStringResource = "صوّر وجبتي"
+    static var openAppWhenRun = true
+    @MainActor static var open: () -> Void = {}
+
+    func perform() async throws -> some IntentResult {
+        await MainActor.run { Self.open() }
+        return .result()
     }
 }

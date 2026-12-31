@@ -7,7 +7,7 @@ struct CoachView: View {
     @State private var key = ""
     @FocusState private var typing: Bool
 
-    private static let starters = ["كيف كانت ليلتي؟", "ما سبب آخر ارتفاع؟", "حلّل أسبوعي", "جهّز أسئلة لطبيبي من بياناتي"]
+    private static let starters = ["كيف كانت ليلتي؟", "ما سبب آخر ارتفاع؟", "حلّل أسبوعي", "هل معاملي مضبوط؟"]
 
     var body: some View {
         NavigationStack {
@@ -75,6 +75,17 @@ struct CoachView: View {
                         ForEach(coach.lines) { line($0.text, fromUser: $0.fromUser, date: $0.date) }
                         if coach.isBusy {
                             if coach.writing.isEmpty { HStack(spacing: 10) { ProgressView(); Text("يقرأ بياناتك").font(Theme.sans(16)).foregroundStyle(Theme.soft) } } else { line(coach.writing, fromUser: false, date: nil) }
+                        }
+                        ForEach(coach.asks.indices, id: \.self) { i in
+                            let a = coach.asks[i]
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(a.words).font(Theme.sans(17, .bold)).foregroundStyle(Theme.ink)
+                                HStack(spacing: 10) {
+                                    Button { coach.accept(a) } label: { Text("نفّذ").font(Theme.sans(17, .bold)).frame(maxWidth: .infinity, minHeight: 48) }.buttonStyle(Solid(color: Theme.dose))
+                                    Button { coach.refuse(a) } label: { Text("لا").font(Theme.sans(17, .medium)).frame(width: 84, height: 48) }.buttonStyle(Outline())
+                                }
+                            }
+                            .card()
                         }
                         if let p = coach.problem { Label(p, systemImage: "exclamationmark.triangle").font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.low) }
                         Color.clear.frame(height: 1).id("end")

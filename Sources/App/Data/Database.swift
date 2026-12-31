@@ -21,6 +21,13 @@ final class Database {
         var id: Date { date }
     }
 
+    /// Something worth keeping about this person's food and habits, in their words or Claude's.
+    struct Note: Identifiable, Equatable {
+        var id: String
+        var date: Date
+        var text: String
+    }
+
     struct ChatLine: Identifiable, Equatable {
         var id: String
         var date: Date
@@ -50,6 +57,12 @@ final class Database {
         try run("CREATE TABLE IF NOT EXISTS alerts (id TEXT PRIMARY KEY, t INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, mgdl INTEGER)")
         try run("CREATE TABLE IF NOT EXISTS labs (t INTEGER PRIMARY KEY, a1c REAL NOT NULL)")
         try run("CREATE TABLE IF NOT EXISTS chat (id TEXT PRIMARY KEY, t REAL NOT NULL, user INTEGER NOT NULL, text TEXT NOT NULL)")
+        try run("CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, t REAL NOT NULL, text TEXT NOT NULL)")
+        try run("""
+        CREATE TABLE IF NOT EXISTS meals (id TEXT PRIMARY KEY, t INTEGER NOT NULL, name TEXT NOT NULL, carbs INTEGER NOT NULL, guessed INTEGER NOT NULL,
+        fat INTEGER NOT NULL, protein INTEGER NOT NULL, dose TEXT, later INTEGER NOT NULL, later_at INTEGER)
+        """)
+        try run("CREATE INDEX IF NOT EXISTS meals_t ON meals (t)")
     }
 
     deinit { sqlite3_close_v2(db) }
@@ -174,6 +187,36 @@ final class Database {
             out.append(Dose(id: id, date: Self.date(s, 1), units: Int(sqlite3_column_int64(s, 2)),
                             source: Dose.Source(rawValue: Int(sqlite3_column_int64(s, 3))) ?? .app))
         }
+        return out
+    }
+
+    // MARK: Meals and notes
+
+    func save(_ m: Meal) throws {
+        try run("INSERT OR REPLACE INTO meals (id, t, name, carbs, guessed, fat, protein, dose, later, later_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [.text(m.id.uuidString), .int(Self.stamp(m.date)), .text(m.name), .int(Int64(m.carbs)), .int(Int64(m.guessed)), .int(Int64(m.fat)), .int(Int64(m.protein)),
+                 m.dose.map { .text($0.uuidString) } ?? .null, .int(Int64(m.later)), m.laterAt.map { .int(Self.stamp($0)) } ?? .null])
+    }
+
+    func delete(meal id: UUID) throws { try run("DELETE FROM meals WHERE id = ?", [.text(id.uuidString)]) }
+
+    func meals(from: Date) throws -> [Meal] {
+        var out: [Meal] = []
+        try run("SELECT id, t, name, carbs, guessed, fat, protein, dose, later, later_at FROM meals WHERE t >= ? ORDER BY t", [.int(Self.stamp(from))]) { s in
+            guard let id = UUID(uuidString: Self.text(s, 0)) else { return }
+            func n(_ c: Int32) -> Int { Int(sqlite3_column_int64(s, c)) }
+            out.append(Meal(id: id, date: Self.date(s, 1), name: Self.text(s, 2), carbs: n(3), guessed: n(4), fat: n(5), protein: n(6),
+                            dose: UUID(uuidString: Self.text(s, 7)), later: n(8), laterAt: sqlite3_column_type(s, 9) == SQLITE_NULL ? nil : Self.date(s, 9)))
+        }
+        return out
+    }
+
+    func save(_ n: Note) throws { try run("INSERT OR REPLACE INTO notes (id, t, text) VALUES (?, ?, ?)", [.text(n.id), .real(n.date.timeIntervalSince1970), .text(n.text)]) }
+    func delete(note id: String) throws { try run("DELETE FROM notes WHERE id = ?", [.text(id)]) }
+
+    func notes() throws -> [Note] {
+        var out: [Note] = []
+        try run("SELECT id, t, text FROM notes ORDER BY t") { out.append(Note(id: Self.text($0, 0), date: Date(timeIntervalSince1970: sqlite3_column_double($0, 1)), text: Self.text($0, 2))) }
         return out
     }
 

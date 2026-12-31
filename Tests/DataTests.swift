@@ -234,7 +234,7 @@ final class DataTests: XCTestCase {
     }
 
     func testBriefHoldsTheLine() {
-        XCTAssertTrue(CoachBrief.system.contains("Never give or confirm an insulin dose"))
+        XCTAssertTrue(CoachBrief.system.contains("do not make up a dose of your own"))
         XCTAssertTrue(CoachBrief.system.contains("997"))
         XCTAssertFalse(Coach.looksLikeKey("sk-ant-short"))
         XCTAssertTrue(Coach.looksLikeKey(" sk-ant-api03-" + String(repeating: "a", count: 40) + "\n"))

@@ -12,13 +12,14 @@ struct DoseCard: View {
     @State private var glow = false
     let now: Date
     var isTurning: Binding<Bool> = .constant(false)
+    var openCamera: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 6) {
             HStack(spacing: 22) {
                 DoseDial(units: Binding(get: { units }, set: { units = $0; touched = true }), isTurning: isTurning)
                     .frame(width: 112, height: 126)
-                VStack(spacing: 4) { if let gone = model.justRemoved { removed(gone) } else if let done = model.justLogged { logged(done) } else { entry } }
+                VStack(spacing: 8) { if let gone = model.justRemoved { removed(gone) } else if let done = model.justLogged { logged(done) } else { entry } }
                     .frame(maxWidth: .infinity)
             }
             MinuteChips(chosen: minutesAgo) { m in
@@ -47,7 +48,7 @@ struct DoseCard: View {
         }
     }
 
-    private var entry: some View {
+    @ViewBuilder private var entry: some View {
         Button { save() } label: {
             Text("سجّل \(Say.units(units))")
                 .font(Theme.sans(20, .bold, relativeTo: .title3))
@@ -57,6 +58,11 @@ struct DoseCard: View {
                 .contentTransition(.numericText(value: Double(units)))
         }
         .buttonStyle(Solid(color: Theme.dose))
+        Button(action: openCamera) {
+            Label("صوّر وجبتك", systemImage: "camera.fill").font(Theme.sans(17, .bold)).foregroundStyle(Theme.dose)
+                .frame(maxWidth: .infinity, minHeight: 50).background(Theme.dose.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private var date: Date { Date().addingTimeInterval(-Double(minutesAgo) * 60) }

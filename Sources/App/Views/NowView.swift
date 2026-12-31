@@ -8,6 +8,9 @@ struct NowView: View {
     @State private var showsSettings = false
     /// The page holds still while the wheel turns.
     @State private var isTurning = false
+    /// The meal camera stands where the wheel was.
+    @State private var hasCamera = false
+    @State private var seenPulse = 0
 
     var body: some View {
         GeometryReader { space in
@@ -43,8 +46,10 @@ struct NowView: View {
         .background(Theme.paper.ignoresSafeArea())
         .sheet(isPresented: $showsSettings) { SettingsView() }
         #if DEBUG
-        .task { if Demo.has("settings") { showsSettings = true } }
+        .task { if Demo.has("settings") { showsSettings = true }; if Demo.has("meal") || Demo.has("camera") { hasCamera = true } }
         #endif
+        .onChange(of: model.cameraPulse) { seenPulse = model.cameraPulse; withAnimation(.snappy) { hasCamera = true } }
+        .onAppear { if model.cameraPulse > seenPulse { seenPulse = model.cameraPulse; hasCamera = true } }
     }
 
     private func top(_ now: Date, small: Bool, chart: CGFloat) -> some View {
@@ -71,7 +76,11 @@ struct NowView: View {
                 withAnimation(.snappy(duration: 0.25)) { hours = h.rawValue }
             }
             .padding(.vertical, -7)
-            DoseCard(now: now, isTurning: $isTurning)
+            if hasCamera {
+                MealCard(now: now) { withAnimation(.snappy) { hasCamera = false } }
+            } else {
+                DoseCard(now: now, isTurning: $isTurning) { withAnimation(.snappy) { hasCamera = true } }
+            }
         }
     }
 

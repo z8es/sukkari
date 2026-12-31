@@ -245,8 +245,11 @@ struct InsightReport: Equatable {
         // Time below 70 against the international target of under 4%.
         if s14.days >= 7 {
             if s14.below >= 0.04 {
+                let recent = lows.filter { $0.start > (r30.last?.date ?? .distantPast).addingTimeInterval(-14 * 86400) }
+                let pressed = recent.filter { LowShape.looksPressed($0.run, $0.index) }.count
+                let doubt = pressed >= 2 ? " ومن \(Say.lows(recent.count)) فيها، \(pressed) شكلها ضغط على الحساس: نزول حاد ورجوع سريع." : ""
                 out.append(.init(id: "below", tone: .attention, title: "الهبوط أهم ما تحسّنه الآن",
-                                 detail: "\(percent(s14.below)) من آخر أسبوعين تحت 70، والهدف أقل من 4%. ناقش طبيبك في سببه قبل أي تعديل.", weight: 100 + s14.below * 100))
+                                 detail: "\(percent(s14.below)) من آخر أسبوعين تحت 70، والهدف أقل من 4%.\(doubt)", weight: 100 + s14.below * 100))
             } else {
                 out.append(.init(id: "below", tone: .good, title: "الهبوط ضمن الهدف",
                                  detail: "\(percent(s14.below)) فقط تحت 70 في آخر أسبوعين.", weight: 12))
@@ -337,7 +340,7 @@ struct InsightReport: Equatable {
             let nights = Set(lows.filter { calendar.component(.hour, from: $0.start) < 8 }.map { calendar.startOfDay(for: $0.start) }).count
             if nights >= 3, Double(nights) >= 0.1 * Double(days), lowHours.map({ $0 >= 6 && $0 < 22 }) ?? true { // otherwise the hours above already say it
                 out.append(.init(id: "nights", tone: .attention, title: "هبوط ليلي في \(nights) من آخر \(Say.nights(days))",
-                                 detail: "بين منتصف الليل و8 صباحاً. اعرض هذا على طبيبك، خصوصاً إذا تغيّر القاعدي مؤخراً.", weight: 90))
+                                 detail: "بين منتصف الليل و8 صباحاً. راجع القاعدي إذا تغيّر مؤخراً.", weight: 90))
             } else if nights == 0 {
                 out.append(.init(id: "nights", tone: .good, title: "ليالٍ بلا هبوط", detail: "لا هبوط بين منتصف الليل و8 صباحاً في آخر \(Say.days(days)).", weight: 14))
             }
@@ -351,7 +354,7 @@ struct InsightReport: Equatable {
         }
         if let new = average(14, 0), let old = average(28, 14), abs(new / old - 1) >= 0.12 {
             out.append(.init(id: "units", tone: .info, title: "جرعاتك اليومية \(new > old ? "زادت" : "نقصت") \(percent(abs(new / old - 1)))",
-                             detail: "متوسطك في آخر أسبوعين \(Say.decimal(new)) وحدة في اليوم، وكان \(Say.decimal(old)) في الأسبوعين قبلهما. اذكرها لطبيبك في زيارتك.", weight: 45))
+                             detail: "متوسطك في آخر أسبوعين \(Say.decimal(new)) وحدة في اليوم، وكان \(Say.decimal(old)) في الأسبوعين قبلهما.", weight: 45))
         }
 
         // Against the two weeks before.

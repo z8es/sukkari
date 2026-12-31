@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5.1"
+    MARKETING_VERSION: "0.6.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
 targets:
@@ -34,8 +34,9 @@ targets:
         LSSupportsOpeningDocumentsInPlace: false
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: يقرأ التطبيق سكرك مباشرة من حساس Dexcom G7 عبر البلوتوث.
-        NSHealthShareUsageDescription: يستورد قراءات السكر السابقة ليتعلم منها. لا يكتب شيئاً في تطبيق صحة.
-        NSHealthUpdateUsageDescription: لا يكتب سكري أي شيء في تطبيق صحة.
+        NSHealthShareUsageDescription: يقرأ السكر الذي يحفظه Dexcom ويقرأ خطواتك، ليربط نشاطك بسكرك.
+        NSHealthUpdateUsageDescription: يحفظ جرعاتك وكارب وجباتك في تطبيق صحة إذا شغّلت الربط.
+        NSCameraUsageDescription: يصوّر وجبتك ليقدّر الكارب فيها.
         NSAlarmKitUsageDescription: يوقظك عند هبوط السكر حتى لو كان الجوال صامتاً.
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true

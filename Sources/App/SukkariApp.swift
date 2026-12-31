@@ -24,7 +24,9 @@ struct SukkariApp: App {
         if isTested {
             return AppModel(defaults: UserDefaults(suiteName: "tests")!, database: try! Database(url: nil), live: false)
         }
-        return AppModel()
+        let model = AppModel()
+        MainActor.assumeIsolated { OpenCameraIntent.open = { [weak model] in model?.openCamera() } }
+        return model
     }
 
     /// The tab bar is UIKit's, so its font is set there.

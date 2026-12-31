@@ -17,6 +17,7 @@ struct SettingsView: View {
             Form {
                 alerts
                 dose
+                MealFields()
                 history
                 claude
                 Section {
@@ -26,7 +27,7 @@ struct SettingsView: View {
                     Text("بطاقة شاشة القفل تتجدد كلما فتحت التطبيق أو سجلت جرعة، وتبقى حتى 8 ساعات. لا تغلق التطبيق بالسحب إلى الأعلى، لأن ذلك يوقف القراءة في الخلفية.")
                 }
                 Section {
-                    Text("سكري تطبيق شخصي وليس جهازاً طبياً. تنبيهات تطبيق Dexcom تبقى مفعّلة دائماً، وقرارات العلاج مع طبيبك، وعند الشك افحص بالإصبع.")
+                    Text("سكري تطبيق شخصي وليس جهازاً طبياً. تنبيهات تطبيق Dexcom تبقى مفعّلة دائماً، وعند الشك افحص بالإصبع.")
                         .font(Theme.sans(14, relativeTo: .footnote)).foregroundStyle(Theme.soft)
                 }
             }
@@ -77,12 +78,13 @@ struct SettingsView: View {
             Picker("مدة عمل الجرعة", selection: $model.settings.rules.doseMinutes) { ForEach([120, 150, 180, 210, 240, 270, 300], id: \.self) { Text(Say.duration(minutes: $0)).tag($0) } }
             Picker("نبهني قبل النهاية بـ", selection: $model.settings.rules.doseLeadMinutes) { ForEach([5, 10, 15, 20, 30], id: \.self) { Text(Say.duration(minutes: $0)).tag($0) } }
         } header: { Text("الجرعة") } footer: {
-            Text("مفعول الإنسولين السريع يمتد عادة من 3 إلى 5 ساعات حسب نشرته. اسأل طبيبك عن مدتك.")
+            Text("مفعول الإنسولين السريع يمتد عادة من 3 إلى 5 ساعات حسب نشرته.")
         }
     }
 
     private var history: some View {
         Section {
+            if model.settings.health { Toggle("الربط مع تطبيق صحة", isOn: $model.settings.health) } else { Button { model.connectHealth() } label: { Label("اربط تطبيق صحة: الخطوات والجرعات", systemImage: "figure.walk") } }
             Button { importHealth() } label: { Label("استورد من تطبيق صحة", systemImage: "heart") }
             Button { picksFile = true } label: { Label("استورد ملف Clarity", systemImage: "doc") }
             if let export { ShareLink(item: export) { Label("شارك الملف", systemImage: "square.and.arrow.up") } } else {
@@ -106,7 +108,7 @@ struct SettingsView: View {
                 Button("احفظ المفتاح") { model.coach.setKey(key); key = ""; model.objectWillChange.send() }.disabled(!Coach.looksLikeKey(key))
             }
         } header: { Text("Claude") } footer: {
-            Text("المفتاح يُحفظ في سلسلة مفاتيح الآيفون فقط. عند سؤال Claude أو عمل المراجعة اليومية تُرسل قراءاتك وجرعاتك الأخيرة إلى Anthropic. التنبيهات لا تحتاج إلى Claude ولا إلى الإنترنت.")
+            Text("المفتاح يُحفظ في سلسلة مفاتيح الآيفون فقط. عند سؤال Claude أو تصوير وجبة أو عمل المراجعة اليومية تُرسل الصورة وقراءاتك وجرعاتك ووجباتك وخطواتك الأخيرة إلى Anthropic. التنبيهات لا تحتاج إلى Claude ولا إلى الإنترنت.")
         }
     }
 

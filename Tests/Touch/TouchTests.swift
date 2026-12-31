@@ -124,4 +124,28 @@ final class TouchTests: XCTestCase {
         sleep(2)
         XCTAssertEqual(lines.count, count - 1)
     }
+
+    /// The meal card: more carbohydrate gives more units, one press keeps both, and the wheel comes back.
+    func testAMealFromItsPicture() {
+        XCTAssertTrue(wheel.waitForExistence(timeout: 240))
+        button("صوّر وجبتك").tap()
+        XCTAssertTrue(button("إغلاق").waitForExistence(timeout: 20))
+        shoot("16-camera")
+        button("إغلاق").tap()
+        XCTAssertTrue(wheel.waitForExistence(timeout: 20))
+        app.terminate()
+        app.launchArguments = ["-demo", "-meal"]
+        app.launch()
+        XCTAssertTrue(button("كارب أكثر").waitForExistence(timeout: 240))
+        sleep(1)
+        shoot("17-meal")
+        let before = button("سجّل ").label
+        for _ in 0..<6 { button("كارب أكثر").tap() }
+        sleep(1)
+        shoot("18-more")
+        XCTAssertNotEqual(button("سجّل ").label, before)
+        button("سجّل ").tap()
+        XCTAssertTrue(text("سُجّلت").waitForExistence(timeout: 20))
+        shoot("19-kept")
+    }
 }

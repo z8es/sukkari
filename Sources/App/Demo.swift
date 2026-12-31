@@ -30,9 +30,29 @@ enum Demo {
         if has("chat") { m.coach.pretendKey() }
         if has("logged") { m.log(units: 7) }
         if has("muted") { m.pretendMuted() }
+        m.settings.meal.ratio = 10
+        m.settings.meal.drop = 40
+        if has("insights") || has("report") {
+            m.pretendSteps(walks(h.doses))
+            for (i, d) in h.doses.suffix(26).enumerated() where d.units >= 4 {
+                let f = [("كبسة دجاج", 72, 18, 34), ("برجر وبطاطس", 80, 44, 32), ("فول وخبز", 55, 12, 20), ("بيض وتوست", 30, 22, 21)][i % 4]
+                try? db.save(Meal(date: d.date, name: f.0, carbs: d.units * 9, guessed: f.1, fat: f.2, protein: f.3, dose: d.id))
+            }
+            m.importedForPictures()
+        }
+        if has("report") { m.tab = .insights }
+        if has("meal") || has("camera") { m.coach.pretendKey() }
         m.pretendLearned()
         m.analyse()
         return m
+    }
+
+    static let meal = MealGuess(name: "برجر وبطاطس", items: [.init(name: "خبز البرجر", carbs: 30), .init(name: "بطاطس", carbs: 45)], carbs: 75, carbsLow: 60, carbsHigh: 95, fat: 42, protein: 32, sure: .medium, note: "الصوص غير محسوب بدقة.")
+
+    static func walks(_ doses: [Dose]) -> Activity {
+        let cal = Calendar.current, busy = Set(doses.enumerated().filter { $0.offset % 2 == 0 }.map { cal.dateInterval(of: .hour, for: $0.element.date)!.start })
+        let end = cal.dateInterval(of: .hour, for: Date())!.start
+        return Activity(hours: (0..<(40 * 24)).reversed().map { end.addingTimeInterval(-Double($0) * 3600) }.map { .init(start: $0, steps: busy.contains($0) ? 2600 : cal.component(.hour, from: $0) > 8 ? 210 : 5) })
     }
 
     static func history(now: Date, falling: Bool, days: Int = 45, swing: Double = 1) -> (readings: [GlucoseReading], doses: [Dose]) {

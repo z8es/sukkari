@@ -6,9 +6,12 @@ import os.log
 
 struct AppSettings: Codable, Equatable {
     var rules = AlertRules()
+    var meal = MealRules()
     var caution = Trainer.Caution.balanced
     var loud = LoudAlarm.Mode.night
     var lockScreenCard = true
+    /// Shares with Apple Health: glucose and steps in, doses and carbohydrate out.
+    var health = false
     var dailyReview = true
     var finishedSetup = false
     var monthlySpend: [String: Double] = [:]
@@ -38,6 +41,12 @@ struct AppSettings: Codable, Equatable {
 final class AppModel: ObservableObject {
     @Published private(set) var recent: [GlucoseReading] = []
     @Published private(set) var doses: [Dose] = []
+    /// The last three months, oldest first.
+    @Published private(set) var meals: [Meal] = []
+    @Published private(set) var mealResults: [MealResult] = []
+    @Published private(set) var advice: RatioAdvice?
+    @Published private(set) var activity = Activity()
+    @Published private(set) var activityFindings: [Insight] = []
     @Published private(set) var status: SensorLink.Status
     @Published private(set) var forecast: Forecast?
     @Published private(set) var personal: PersonalModel?
@@ -138,6 +147,7 @@ final class AppModel: ObservableObject {
             recent = try database.readings(from: from)
             doses = try database.doses(from: from)
             let now = Date()
+            meals = try database.meals(from: now.addingTimeInterval(-92 * 86400))
             for span in Span.allCases { balance[span] = try database.stats(from: span.start(now), to: now) }
             tally = DoseTally.make(doses: try database.doses(from: now.addingTimeInterval(-92 * 86400)), now: now)
         }
@@ -168,7 +178,7 @@ final class AppModel: ObservableObject {
             let f = isNow && i == recent.count - 1 ? forecast : Self.forecast(history, doses: doses, model: personal)
             let alerts = engine.step(.init(readings: history, doses: doses, forecast: f, threshold: threshold, rules: settings.rules))
             // A reading that arrives late still teaches the engine where things stand, but is no longer news.
-            if isNow { alerts.forEach(deliver) }
+            if isNow { alerts.map { MealWatch.reword($0, meals: meals, now: r.date) }.forEach(deliver) }
         }
         if let data = try? JSONEncoder().encode(engine) { defaults.set(data, forKey: Key.engine) }
     }
@@ -225,6 +235,7 @@ final class AppModel: ObservableObject {
         let now = Date()
         if let latest {
             if ReadingLog.isLive(latest.date, now: now) { notifier.armSignalLost(after: latest.date) }
+            if let m = waitingMeal(at: now) { notifier.scheduleLater(m, latest: latest, lowAhead: lowIsAhead) }
             for d in activeDoses(at: now) { notifier.scheduleDoseEnd(d, rules: settings.rules, latest: latest, rate: rate, forecast: forecast, others: doses) }
         }
         let s = snapshot()
@@ -290,6 +301,7 @@ final class AppModel: ObservableObject {
         refreshAlmanac(force: Date().timeIntervalSince(almanacAt) > 600)
         if personalIsOld(20) { learn() }
         analyse()
+        syncHealth()
         coach.reviewIfDue()
     }
 
@@ -330,9 +342,11 @@ final class AppModel: ObservableObject {
 
     func store(_ dose: Dose) {
         attempt("save dose") { try database.save(dose) }
+        if live, settings.health { HealthLink.save(dose) }
         dosesChanged()
         if live {
             notifier.cancelRiseReminder()
+            if waitingMeal() == nil { notifier.cancelLater() }
             notifier.scheduleDoseEnd(dose, rules: settings.rules, latest: latest, rate: rate, forecast: forecast, others: doses)
         }
     }
@@ -344,9 +358,10 @@ final class AppModel: ObservableObject {
 
     func remove(_ id: UUID) {
         let gone = doses.first { $0.id == id }
+        if waitingMeal()?.dose == id { cancelLater() }
         attempt("delete dose") { try database.delete(dose: id) }
         SharedBox.remove(id)
-        if live { notifier.cancelDoseEnd(id) }
+        if live { notifier.cancelDoseEnd(id); if settings.health { HealthLink.remove(id) } }
         withAnimation(.snappy) {
             if justLogged?.id == id { justLogged = nil }
             justRemoved = gone
@@ -373,6 +388,7 @@ final class AppModel: ObservableObject {
         guard !waiting.isEmpty else { return }
         for d in waiting {
             attempt("collect dose") { try database.save(d); SharedBox.remove(d.id) }
+            if live, settings.health { HealthLink.save(d) }
             if live { notifier.scheduleDoseEnd(d, rules: settings.rules, latest: latest, rate: rate, forecast: forecast, others: doses) }
         }
         reload()
@@ -385,9 +401,94 @@ final class AppModel: ObservableObject {
         }
         switch url.host {
         case SharedBox.dialURL.host: focusDial()
+        case "meal": openCamera()
         case SharedBox.insightsURL.host: tab = .insights
         default: break
         }
+    }
+
+    // MARK: Apple Health
+
+    func connectHealth() {
+        Task { @MainActor in
+            do { try await HealthLink.allow(); settings.health = true; syncHealth() } catch { notice = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
+        }
+    }
+
+    /// Readings the app missed while it was closed, and the steps. Quiet when there is nothing.
+    private func syncHealth() {
+        guard live, settings.health else { return }
+        Task { @MainActor in
+            if let a = try? await HealthLink.activity() { activity = a }
+            if let r = try? await HealthHistory.load(days: 14), let n = try? database.add(r), n > 0 { reload(); refreshForecast(); refreshAlmanac(force: true) }
+            analyse()
+        }
+    }
+
+    // MARK: Meals
+
+    /// Raised to open the camera on the first screen.
+    @Published var cameraPulse = 0
+    func openCamera() { tab = .now; cameraPulse += 1 }
+
+    var lowIsAhead: Bool { (forecast?.lowHour ?? 0) >= threshold }
+
+    /// A fatty meal whose second part has not come yet.
+    func waitingMeal(at now: Date = Date()) -> Meal? {
+        guard let m = meals.last(where: { $0.later > 0 && ($0.laterAt ?? .distantPast) > now }) else { return nil }
+        // Anything injected since then settles it.
+        return doses.contains { $0.id != m.dose && $0.date > m.date.addingTimeInterval(20 * 60) } ? nil : m
+    }
+
+    func plan(carbs: Int, fatty: Bool, now: Date = Date()) -> MealPlan {
+        let live = liveReading(at: now)
+        return MealPlan.make(carbs: carbs, fatty: fatty, mgdl: live?.mgdl, lowAhead: live != nil && lowIsAhead, doses: doses, rules: settings.meal, doseMinutes: settings.rules.doseMinutes, now: now)
+    }
+
+    /// Keeps a meal, and its dose when there is one.
+    func log(_ guess: MealGuess, carbs: Int, units: Int, later: Int = 0, laterAfter: Int = 0) {
+        let now = Date(), dose = units > 0 ? Dose(date: now, units: DosePad.clamp(units), source: .app) : nil
+        let m = Meal(date: now, name: guess.name, carbs: carbs, guessed: guess.carbs, fat: guess.fat, protein: guess.protein, dose: dose?.id,
+                     later: later, laterAt: later > 0 ? now.addingTimeInterval(Double(laterAfter) * 60) : nil)
+        attempt("save meal") { try database.save(m) }
+        if live, settings.health { HealthLink.save(m) }
+        if let dose {
+            store(dose)
+            withAnimation(.snappy) { justLogged = dose; justRemoved = nil }
+        } else { reload() }
+        if live, later > 0 { notifier.scheduleLater(m, latest: latest, lowAhead: lowIsAhead) }
+    }
+
+    /// A meal without a dose of its own; one logged around the same time belongs to it.
+    func keep(_ meal: Meal) {
+        var m = meal
+        m.dose = m.dose ?? doses.last { abs($0.date.timeIntervalSince(m.date)) < 30 * 60 }?.id
+        attempt("save meal") { try database.save(m) }
+        if live, settings.health { HealthLink.save(m) }
+        reload()
+        analyse()
+    }
+
+    func delete(meal id: UUID) {
+        if waitingMeal()?.id == id { cancelLater() }
+        attempt("delete meal") { try database.delete(meal: id) }
+        if live, settings.health { HealthLink.remove(id) }
+        reload()
+        analyse()
+    }
+
+    func cancelLater() {
+        guard var m = waitingMeal() else { return }
+        m.later = 0; m.laterAt = nil
+        attempt("save meal") { try database.save(m) }
+        if live { notifier.cancelLater() }
+        reload()
+    }
+
+    /// The new ratio goes where the old one stood: one part of the day, or all of it.
+    func accept(_ a: RatioAdvice) {
+        if let t = a.time { settings.meal.byTime[t.rawValue] = a.new } else { settings.meal.ratio = a.new }
+        advice = nil
     }
 
     func focusDial() {
@@ -432,6 +533,11 @@ final class AppModel: ObservableObject {
     #if DEBUG
     func pretendMuted() { isMuted = true }
 
+    func importedForPictures() { reload() }
+
+    /// For the pictures: invented steps.
+    func pretendSteps(_ a: Activity) { settings.health = true; activity = a }
+
     /// For the pictures: the general forecast with an invented report, without waiting for the learning.
     func pretendLearned() {
         let n = PersonalModel.featureCount, zero = [Double](repeating: 0, count: n), one = [Double](repeating: 1, count: Forecaster.steps)
@@ -446,11 +552,15 @@ final class AppModel: ObservableObject {
         let now = Date()
         guard let readings = try? database.readings(from: now.addingTimeInterval(-400 * 86400)), !readings.isEmpty else { report = nil; return }
         let doses = (try? database.doses(from: now.addingTimeInterval(-61 * 86400))) ?? []
-        let labs = (try? database.labs()) ?? [], rules = settings.rules
+        let labs = (try? database.labs()) ?? [], rules = settings.rules, meals = meals, mealRules = settings.meal, activity = activity
         isAnalysing = true
         DispatchQueue.global(qos: .userInitiated).async {
             let report = InsightReport.make(readings: readings, doses: doses, labs: labs, rules: rules, now: now)
-            DispatchQueue.main.async { self.report = report; self.isAnalysing = false }
+            // Meals against the doses of the last two months; a ratio is judged on the last 45 days, since it moves with time.
+            let results = MealResult.all(meals: meals, doses: doses, readings: readings.filter { $0.date > now.addingTimeInterval(-93 * 86400) })
+            let advice = RatioAdvice.make(results: results.filter { $0.meal.date > now.addingTimeInterval(-45 * 86400) }, rules: mealRules)
+            let moved = activity.findings(outcomes: report.outcomes, readings: readings, now: now)
+            DispatchQueue.main.async { self.activityFindings = moved; self.report = report; self.mealResults = results; self.advice = advice; self.isAnalysing = false }
         }
     }
 
@@ -494,6 +604,7 @@ final class AppModel: ObservableObject {
         var text = "time,type,value,rate\n"
         for r in try database.readings(from: Date(timeIntervalSince1970: 0)) { text += "\(iso.string(from: r.date)),glucose,\(r.mgdl),\(r.rate.map { String(format: "%.1f", $0) } ?? "")\n" }
         for d in try database.doses(from: Date(timeIntervalSince1970: 0)) { text += "\(iso.string(from: d.date)),rapid_insulin,\(d.units),\n" }
+        for m in try database.meals(from: Date(timeIntervalSince1970: 0)) { text += "\(iso.string(from: m.date)),meal_carbs,\(m.carbs),\n" }
         for l in try database.labs() { text += "\(iso.string(from: l.date)),lab_a1c,\(l.a1c),\n" }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("sukkari.csv")
         try text.write(to: url, atomically: true, encoding: .utf8)
@@ -507,6 +618,7 @@ final class AppModel: ObservableObject {
         if settings.rules.doseMinutes != old.rules.doseMinutes || settings.rules.doseLeadMinutes != old.rules.doseLeadMinutes || settings.lockScreenCard != old.lockScreenCard {
             publish(mayStart: true)
         }
+        if settings.meal != old.meal { analyse() }
         if settings.rules.bedtime != old.rules.bedtime { refreshAlmanac(force: true) }
         if settings.caution != old.caution { learn() }
     }

@@ -105,6 +105,31 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     func cancelDoseEnd(_ id: UUID) { center.removePendingNotificationRequests(withIdentifiers: ["dose-\(id.uuidString)"]) }
 
+    static let laterID = "meal-later"
+
+    /// The second part of a fatty meal's dose. The words are written again after every reading.
+    func scheduleLater(_ m: Meal, latest: GlucoseReading?, lowAhead: Bool) {
+        guard m.later > 0, let when = m.laterAt, when.timeIntervalSinceNow > 1 else { return }
+        let c = UNMutableNotificationContent()
+        c.title = "باقي جرعة وجبتك"
+        c.body = MealWatch.laterBody(m, latest: latest, lowAhead: lowAhead, at: when)
+        c.sound = Self.sound(.risingNoDose)
+        c.interruptionLevel = .timeSensitive
+        c.categoryIdentifier = Category.rise
+        center.add(UNNotificationRequest(identifier: Self.laterID, content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: when.timeIntervalSinceNow, repeats: false)))
+    }
+
+    func cancelLater() { center.removePendingNotificationRequests(withIdentifiers: [Self.laterID]) }
+
+    /// Something the person asked Claude to say later.
+    func remind(_ text: String, minutes: Int) {
+        let c = UNMutableNotificationContent()
+        c.title = "تذكير"
+        c.body = text
+        c.sound = .default
+        center.add(UNNotificationRequest(identifier: "remind-\(UUID().uuidString)", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: Double(max(1, minutes)) * 60, repeats: false)))
+    }
+
     func remindRise() {
         let c = UNMutableNotificationContent()
         c.title = "تذكير بالجرعة"
