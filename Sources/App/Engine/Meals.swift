@@ -14,8 +14,10 @@ struct MealGuess: Codable, Equatable {
     var protein: Int
     var sure = Sure.medium
     var note = ""
+    /// When he says he ate it, in minutes before now.
+    var minutesAgo = 0
 
-    enum CodingKeys: String, CodingKey { case isFood = "is_food", name, items, carbs, carbsLow = "carbs_low", carbsHigh = "carbs_high", fat, protein, sure, note }
+    enum CodingKeys: String, CodingKey { case isFood = "is_food", name, items, carbs, carbsLow = "carbs_low", carbsHigh = "carbs_high", fat, protein, sure, note, minutesAgo = "minutes_ago" }
 
     /// Numbers a plate can have, in the right order, whatever came back.
     var tidy: MealGuess {
@@ -25,6 +27,7 @@ struct MealGuess: Codable, Equatable {
         g.carbsHigh = min(max(carbsHigh, g.carbs), 400)
         g.fat = min(max(fat, 0), 200)
         g.protein = min(max(protein, 0), 200)
+        g.minutesAgo = min(max(minutesAgo, 0), 1440)
         return g
     }
 
@@ -34,7 +37,7 @@ struct MealGuess: Codable, Equatable {
         let text = ["type": "string"], number = ["type": "integer"]
         return object(["is_food": ["type": "boolean"], "name": text, "items": ["type": "array", "items": object(["name": text, "carbs": number])],
                        "carbs": number, "carbs_low": number, "carbs_high": number, "fat": number, "protein": number,
-                       "sure": ["type": "string", "enum": ["low", "medium", "high"]], "note": text])
+                       "sure": ["type": "string", "enum": ["low", "medium", "high"]], "note": text, "minutes_ago": number])
     }()
 }
 
@@ -75,7 +78,7 @@ struct MealRules: Codable, Equatable {
 
 /// Units for a meal: plain arithmetic from the person's own numbers, shown with its parts.
 struct MealPlan: Equatable {
-    enum Hold: Equatable { case noRatio, low, lowAhead, tooMany(Int) }
+    enum Hold: Equatable { case noRatio, low, lowAhead, late, tooMany(Int) }
     var units = 0
     var later = 0
     var laterAfter = 0
@@ -84,18 +87,22 @@ struct MealPlan: Equatable {
     var working = 0.0
     var hold: Hold?
 
-    static func make(carbs: Int, fatty: Bool, mgdl: Int?, lowAhead: Bool, doses: [Dose], rules: MealRules, doseMinutes: Int, now: Date, calendar: Calendar = .current) -> MealPlan {
+    static func make(carbs: Int, fatty: Bool, mgdl: Int?, lowAhead: Bool, doses: [Dose], rules: MealRules, doseMinutes: Int, now: Date, eaten: Date? = nil, calendar: Calendar = .current) -> MealPlan {
         var p = MealPlan()
         p.working = doses.reduce(0) { $0 + Double($1.units) * left(minutes: now.timeIntervalSince($1.date) / 60, lasts: doseMinutes) }
         if let mgdl, mgdl < 70 { p.hold = .low; return p }
         if lowAhead { p.hold = .lowAhead; return p }
-        let ratio = rules.ratio(MealTime(now, calendar: calendar))
+        let eaten = eaten ?? now, ago = now.timeIntervalSince(eaten) / 60
+        // By then most of it is in the blood, and a whole meal's dose would act too late.
+        if ago >= 90 { p.hold = .late; return p }
+        let ratio = rules.ratio(MealTime(eaten, calendar: calendar))
         guard ratio > 0 else { p.hold = .noRatio; return p }
         p.food = Double(carbs) / ratio
         if let mgdl, rules.drop > 0 {
             let raw = Double(mgdl - rules.target) / rules.drop
             // What still works is already on its way to bring a high number down.
-            p.correction = raw > 0 ? max(0, raw - p.working) : raw
+            // Once the meal itself has begun to raise it, the rise is already paid for by the carbohydrate.
+            p.correction = raw > 0 ? (ago > 15 ? 0 : max(0, raw - p.working)) : raw
         }
         // To the nearest unit, and down from the middle.
         let total = max(0, Int((p.food + p.correction - 0.5).rounded(.up)))

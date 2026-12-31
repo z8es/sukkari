@@ -76,11 +76,15 @@ struct Plane {
 /// From each hour that the ruler numbers a thin line goes up to where the readings cross it. Drawn by hand, so that they meet exactly.
 struct Profile: View {
     struct Ahead { var date: Date; var mid: Double }
-    struct Flag: Identifiable { var dose: Dose; var x: CGFloat; var y: CGFloat; var step: Int; var id: UUID { dose.id } }
+    /// A meal, as far as the chart needs to know it.
+    struct Plate: Equatable { var id: UUID; var date: Date; var name: String }
+    /// A dose or a meal on the strip under the readings.
+    struct Flag: Identifiable { var id: UUID; var dose: Dose?; var plate: Plate?; var x: CGFloat; var y: CGFloat; var step: Int }
 
     var readings: [GlucoseReading]
     var ahead: [Ahead] = []
     var doses: [Dose] = []
+    var plates: [Plate] = []
     /// The app lays buttons where the doses stand, and draws them itself.
     var drawsDoses = true
     var now: Date
@@ -98,7 +102,7 @@ struct Profile: View {
                 Limits(high: plane.y(180), low: plane.y(70), width: plane.width)
                 hours(plane, ticks)
                 next(plane)
-                if drawsDoses { ForEach(flags) { f in DoseFlag(units: f.dose.units, size: Self.flag).position(x: f.x, y: f.y) } }
+                if drawsDoses { ForEach(flags) { f in Group { if let d = f.dose { DoseFlag(units: d.units, size: Self.flag) } else { MealFlag(size: Self.flag) } }.position(x: f.x, y: f.y) } }
                 dots(plane)
                 Ruler(ticks: ticks, width: plane.width).offset(y: plane.base)
                 if let touched { reader(plane, touched) }
@@ -147,15 +151,19 @@ struct Profile: View {
     /// From one step to the next: room for a finger on each.
     private static let rise: CGFloat = 27
 
-    /// Each dose where it was taken; one that would cover the one before it stands a step higher.
+    /// Each dose where it was taken and each meal where it was eaten; one that would cover another stands a step higher.
     private func flags(_ p: Plane) -> [Flag] {
         var out: [Flag] = []
-        for d in doses.sorted(by: { $0.date < $1.date }) where d.date > p.start && d.date < p.end {
-            let x = min(max(p.x(d.date), Self.flag / 2), p.width - Self.flag / 2)
+        func stand(_ id: UUID, _ date: Date, _ dose: Dose?, _ plate: Plate?) {
+            guard date > p.start, date < p.end else { return }
+            let x = min(max(p.x(date), Self.flag / 2), p.width - Self.flag / 2)
             var step = 0
-            while step < 2, out.contains(where: { $0.step == step && x - $0.x < Self.flag + 2 }) { step += 1 }
-            out.append(Flag(dose: d, x: x, y: p.base - 6 - Self.flag / 2 - CGFloat(step) * Self.rise, step: step))
+            while step < 2, out.contains(where: { $0.step == step && abs(x - $0.x) < Self.flag + 2 }) { step += 1 }
+            out.append(Flag(id: id, dose: dose, plate: plate, x: x, y: p.base - 6 - Self.flag / 2 - CGFloat(step) * Self.rise, step: step))
         }
+        // Doses first: they keep the lowest places, and a meal stands above its dose.
+        for d in doses.sorted(by: { $0.date < $1.date }) { stand(d.id, d.date, d, nil) }
+        for m in plates.sorted(by: { $0.date < $1.date }) { stand(m.id, m.date, nil, m) }
         return out
     }
 
@@ -201,6 +209,16 @@ struct Profile: View {
             .fixedSize()
             .position(x: min(max(x, 62), p.width - 62), y: 16)
         }
+    }
+}
+
+struct MealFlag: View {
+    var size: CGFloat = 20
+    var body: some View {
+        Image(systemName: "fork.knife").font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(Theme.ink)
+            .frame(width: size + 2, height: size + 2)
+            .background(Theme.card, in: Circle())
+            .overlay { Circle().stroke(Theme.ink.opacity(0.35)) }
     }
 }
 

@@ -40,6 +40,17 @@ final class MealTests: XCTestCase {
         for p in [plan(60, 65), plan(60, 120, ahead: true), plan(60, 120, MealRules()), plan(200, 110)] { XCTAssertEqual(p.units + p.later, 0) }
     }
 
+    /// Told an hour later: the rise is the meal's own, so it is not corrected for; much later, only kept.
+    func testAMealEatenEarlier() {
+        func at(_ minutes: Double, _ mgdl: Int) -> MealPlan { MealPlan.make(carbs: 60, fatty: false, mgdl: mgdl, lowAhead: false, doses: [], rules: rules, doseMinutes: 180, now: noon, eaten: noon.addingTimeInterval(-minutes * 60), calendar: calendar) }
+        XCTAssertEqual(at(5, 190).units, 8)
+        XCTAssertEqual(at(40, 190).units, 6)
+        XCTAssertEqual(at(40, 80).units, 5, "below the target still takes away")
+        XCTAssertEqual(at(120, 190).hold, .late)
+        XCTAssertEqual(at(120, 190).units, 0)
+        XCTAssertEqual(at(120, 62).hold, .low)
+    }
+
     func testAFattyMealInTwoParts() {
         let p = plan(80, 110, fatty: true)
         XCTAssertEqual([p.units, p.later, p.laterAfter], [5, 3, 90])
@@ -123,12 +134,12 @@ final class MealTests: XCTestCase {
     }
 
     func testTheAnswerIsReadAndTidied() throws {
-        let json = #"{"is_food":true,"name":"كبسة","items":[{"name":"رز","carbs":60}],"carbs":70,"carbs_low":90,"carbs_high":50,"fat":15,"protein":900,"sure":"high","note":""}"#
+        let json = #"{"is_food":true,"name":"كبسة","items":[{"name":"رز","carbs":60}],"carbs":70,"carbs_low":90,"carbs_high":50,"fat":15,"protein":900,"sure":"high","note":"","minutes_ago":45}"#
         let g = try JSONDecoder().decode(MealGuess.self, from: Data(json.utf8)).tidy
         XCTAssertEqual([g.carbs, g.carbsLow, g.carbsHigh, g.protein], [70, 70, 70, 200])
         let q = ClaudeClient.question(system: "s", text: "t", jpeg: Data([1, 2]), schema: MealGuess.schema)
         XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: q))
-        XCTAssertEqual(((MealGuess.schema["required"] as? [String]) ?? []).count, 10)
+        XCTAssertEqual(((MealGuess.schema["required"] as? [String]) ?? []).count, 11)
         let a = try ClaudeClient.answer(Data(#"{"stop_reason":"end_turn","content":[{"type":"thinking","thinking":""},{"type":"text","text":"{}"}],"usage":{"input_tokens":2000,"output_tokens":500}}"#.utf8))
         XCTAssertEqual(a.text, "{}"); XCTAssertEqual(a.cost, 0.018, accuracy: 1e-9)
         XCTAssertThrowsError(try ClaudeClient.answer(Data(#"{"stop_reason":"refusal","content":[]}"#.utf8)))

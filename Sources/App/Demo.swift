@@ -40,6 +40,11 @@ enum Demo {
             }
             m.importedForPictures()
         }
+        if has("plates"), let d = h.doses.last {
+            try? db.save(Meal(date: d.date.addingTimeInterval(300), name: "كبسة دجاج", carbs: 75, guessed: 70, fat: 32, protein: 30, dose: d.id))
+            try? db.save(Meal(date: Date().addingTimeInterval(-25 * 60), name: "تفاحة", carbs: 20, guessed: 20))
+            m.importedForPictures()
+        }
         if has("report") { m.tab = .insights }
         if has("meal") || has("camera") { m.coach.pretendKey() }
         m.pretendLearned()

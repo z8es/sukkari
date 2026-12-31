@@ -29,6 +29,7 @@ struct MealsSection: View {
 
     private func line(_ m: Meal, _ r: MealResult?) -> some View {
         HStack(alignment: .top, spacing: 10) {
+            if let i = MealPhotos.image(m.id) { Image(uiImage: i).resizable().scaledToFill().frame(width: 50, height: 50).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(m.name).font(Theme.sans(17, .bold)).foregroundStyle(Theme.ink)
                 Text(Say.line(Say.day(m.date) + "،", Say.clock(m.date) + "، \(m.carbs) غ" + (r.map { $0.units > 0 ? "، " + Say.units($0.units, subject: true) : "" } ?? ""))).font(Theme.sans(14)).foregroundStyle(Theme.soft)

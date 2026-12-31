@@ -7,17 +7,20 @@ struct ProfileChart: View {
     var readings: [GlucoseReading]
     var forecast: Forecast?
     var doses: [Dose]
+    var meals: [Meal] = []
     var now: Date
     var span = ChartHours.three
     @State private var touched: Date?
     /// The dose in the open bubble, as it stands there; it is saved when the bubble closes.
     @State private var held: Dose?
+    @State private var plate: Meal?
     @State private var spot = CGPoint.zero
     @State private var isOpen = false
 
     var body: some View {
         let start = Profile.start(now, span), shown = readings.filter { $0.date >= start.addingTimeInterval(-300) && $0.date <= now.addingTimeInterval(60) }, ahead = steps(from: shown.last)
-        let drawing = Profile(readings: shown, ahead: ahead, doses: doses.map { $0.id == held?.id ? held! : $0 }, drawsDoses: false, now: now, span: span, touched: touched.flatMap { nearest($0, shown) })
+        let drawing = Profile(readings: shown, ahead: ahead, doses: doses.map { $0.id == held?.id ? held! : $0 },
+                              plates: meals.map { $0.id == plate?.id ? plate! : $0 }.map { .init(id: $0.id, date: $0.date, name: $0.name) }, drawsDoses: false, now: now, span: span, touched: touched.flatMap { nearest($0, shown) })
         drawing
             .overlay { finger(start...Profile.end(now, isAhead: !ahead.isEmpty)) }
             .accessibilityElement(children: .ignore)
@@ -33,18 +36,19 @@ struct ProfileChart: View {
         ZStack(alignment: .topLeading) {
             ForEach(all) { f in
                 Button { open(f) } label: {
-                    DoseFlag(units: f.dose.units, size: Profile.flag)
-                        .scaleEffect(held?.id == f.id ? 1.35 : 1)
+                    Group { if let d = f.dose { DoseFlag(units: d.units, size: Profile.flag) } else { MealFlag(size: Profile.flag) } }
+                        .scaleEffect(held?.id == f.id || plate?.id == f.id ? 1.35 : 1)
                         .frame(width: reach(f, all).width, height: reach(f, all).height)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .position(x: f.x, y: f.y)
-                .accessibilityLabel("جرعة \(Say.units(f.dose.units))، \(Say.clock(f.dose.date))")
+                .accessibilityLabel(f.dose.map { "جرعة \(Say.units($0.units))، \(Say.clock($0.date))" } ?? f.plate.map { "وجبة \($0.name)، \(Say.clock($0.date))" } ?? "")
             }
             // The bubble hangs from where the dose stood when it was touched, so that it does not slide away as the time changes.
             Color.clear.frame(width: 2, height: Profile.flag + 8)
                 .popover(isPresented: Binding(get: { isOpen }, set: { if !$0 { close() } })) {
+                    if plate != nil { MealBubble(meal: Binding(get: { plate ?? Meal(date: now, name: "", carbs: 0, guessed: 0) }, set: { m in withAnimation(.snappy(duration: 0.2)) { plate = m } })) { remove() } }
                     if held != nil { DoseBubble(dose: Binding(get: { held ?? Dose(date: now, units: 1) }, set: { d in withAnimation(.snappy(duration: 0.2)) { held = d } })) { remove() } }
                 }
                 .position(spot)
@@ -61,17 +65,25 @@ struct ProfileChart: View {
     private func open(_ f: Profile.Flag) {
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
         spot = CGPoint(x: f.x, y: f.y)
-        withAnimation(.snappy(duration: 0.2)) { held = f.dose }
+        withAnimation(.snappy(duration: 0.2)) { held = f.dose; plate = f.plate.flatMap { p in meals.first { $0.id == p.id } } }
         Task { @MainActor in isOpen = true }
     }
 
     private func close() {
         isOpen = false
         if let held, let was = doses.first(where: { $0.id == held.id }), was != held { model.change(held) }
-        withAnimation(.snappy(duration: 0.2)) { held = nil }
+        if let plate, let was = meals.first(where: { $0.id == plate.id }), was != plate { model.change(plate) }
+        withAnimation(.snappy(duration: 0.2)) { held = nil; plate = nil }
     }
 
     private func remove() {
+        if let id = plate?.id {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            isOpen = false
+            plate = nil
+            model.delete(meal: id)
+            return
+        }
         guard let id = held?.id else { return }
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
         isOpen = false

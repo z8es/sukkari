@@ -1,3 +1,4 @@
+import ImageIO
 import PhotosUI
 import SwiftUI
 
@@ -16,11 +17,17 @@ struct MealCard: View {
     @State private var checked = false
     @State private var job: Task<Void, Never>?
     @State private var asksNumbers = false
+    @State private var words = ""
+    @State private var isAsking = false
+    /// When it was eaten; nil is now.
+    @State private var eaten: Date?
+    @State private var hasWheel = false
+    @FocusState private var types: Bool
     let now: Date
     var close: () -> Void
 
     var body: some View {
-        Group { if let guess { result(guess) } else { camera } }
+        Group { if let guess { result(guess) } else { VStack(spacing: 0) { camera; writing } } }
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .onAppear {
                 #if DEBUG
@@ -31,9 +38,48 @@ struct MealCard: View {
             .onDisappear { job?.cancel(); lens.stop() }
             .onChange(of: picked) { _, item in
                 guard let item else { return }
-                Task { @MainActor in if let d = try? await item.loadTransferable(type: Data.self), let i = UIImage(data: d) { read(i) } else { problem = "ما قدرت أفتح الصورة." } }
+                Task { @MainActor in if let d = try? await item.loadTransferable(type: Data.self), let i = UIImage(data: d) { eaten = Self.taken(d); read(i) } else { problem = "ما قدرت أفتح الصورة." } }
             }
             .sheet(isPresented: $asksNumbers) { MealNumbers() }
+    }
+
+    // MARK: Words
+
+    private var writing: some View {
+        HStack(spacing: 8) {
+            TextField("أو اكتب وش أكلت ومتى", text: $words).font(Theme.sans(17)).focused($types).submitLabel(.send).onSubmit { describe() }
+                .padding(.horizontal, 14).frame(height: 48).background(Theme.paper, in: Capsule())
+            Button { describe() } label: { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).frame(width: 48, height: 48) }
+                .buttonStyle(Solid(color: Theme.dose)).disabled(told.isEmpty || isAsking).opacity(told.isEmpty ? 0.4 : 1).accessibilityLabel("أرسل الوصف")
+        }
+        .padding(12)
+    }
+
+    private var told: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func describe() {
+        guard !told.isEmpty, !isAsking else { return }
+        types = false
+        problem = nil
+        lens.stop()
+        // Without Claude the words still make a meal; its carbohydrate is then set by hand.
+        guard model.coach.hasKey else { byHandOnly(); return }
+        ask(nil)
+    }
+
+    private func byHandOnly() {
+        problem = nil
+        show(MealGuess(name: told.isEmpty ? "وجبة" : String(told.prefix(40)), carbs: 0, carbsLow: 0, carbsHigh: 0, fat: 0, protein: 0, sure: .low))
+    }
+
+    /// When a picture from the library was taken, if that was today or last night.
+    private static func taken(_ d: Data) -> Date? {
+        guard let s = CGImageSourceCreateWithData(d as CFData, nil), let all = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any],
+              let exif = all[kCGImagePropertyExifDictionary] as? [CFString: Any], let text = exif[kCGImagePropertyExifDateTimeOriginal] as? String else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        return f.date(from: text).flatMap { (0...86400).contains(Date().timeIntervalSince($0)) ? $0 : nil }
     }
 
     // MARK: Camera
@@ -49,7 +95,7 @@ struct MealCard: View {
         .onTapGesture { shoot() }
         .overlay { cameraWords }
         .overlay(alignment: .bottom) {
-            if image == nil, model.coach.hasKey {
+            if image == nil, !isAsking, problem == nil, model.coach.hasKey {
                 ZStack {
                     if lens.state == .ready {
                         Button { shoot() } label: { Circle().fill(.white).frame(width: 58, height: 58).overlay(Circle().stroke(.white, lineWidth: 3).padding(-6)).shadow(color: .black.opacity(0.25), radius: 6) }
@@ -75,10 +121,14 @@ struct MealCard: View {
         if let problem {
             VStack(spacing: 12) {
                 Text(problem).font(Theme.sans(16, .medium)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
-                Button("صوّر مرة ثانية") { self.problem = nil; image = nil; lens.start() }.font(Theme.sans(17, .bold)).foregroundStyle(Theme.dose).frame(minHeight: 44)
+                HStack(spacing: 22) {
+                    Button("صوّر مرة ثانية") { self.problem = nil; image = nil; eaten = nil; lens.start() }.foregroundStyle(Theme.dose)
+                    Button("سجّلها بيدي") { byHandOnly() }.foregroundStyle(Theme.ink)
+                }
+                .font(Theme.sans(17, .bold)).frame(minHeight: 44)
             }
             .padding(18).background(Theme.card, in: RoundedRectangle(cornerRadius: 20)).padding(28)
-        } else if image != nil {
+        } else if isAsking {
             HStack(spacing: 10) { ProgressView(); Text("أحسب الكارب").font(Theme.sans(17, .bold)).foregroundStyle(Theme.ink) }
                 .padding(.horizontal, 20).frame(height: 50).background(Theme.card.opacity(0.94), in: Capsule())
         } else if !model.coach.hasKey {
@@ -94,7 +144,7 @@ struct MealCard: View {
     }
 
     private func shoot() {
-        guard image == nil, model.coach.hasKey else { return }
+        guard image == nil, !isAsking, model.coach.hasKey else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         lens.shoot { if let i = $0 { read(i) } else { problem = "ما طلعت الصورة." } }
     }
@@ -102,12 +152,19 @@ struct MealCard: View {
     private func read(_ i: UIImage) {
         image = i
         lens.stop()
+        ask(i)
+    }
+
+    private func ask(_ i: UIImage?) {
+        isAsking = true
         job = Task { @MainActor in
+            defer { isAsking = false }
             do {
-                guard let jpeg = i.forTravel() else { throw ClaudeClient.Failure.other("") }
-                let g = try await model.coach.look(jpeg)
+                let jpeg = i?.forTravel()
+                if i != nil, jpeg == nil { throw ClaudeClient.Failure.other("") }
+                let g = try await model.coach.look(jpeg, words: told)
                 guard !Task.isCancelled else { return }
-                if g.isFood { show(g) } else { problem = "ما شفت أكل في الصورة." }
+                if g.isFood { show(g) } else { problem = i == nil ? "ما عرفت الأكل من الوصف." : "ما شفت أكل في الصورة." }
             } catch is CancellationError {} catch { problem = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
         }
     }
@@ -116,6 +173,7 @@ struct MealCard: View {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         carbs = g.carbs
         checked = g.sure != .low
+        if g.minutesAgo > 0 { eaten = Date().addingTimeInterval(-Double(g.minutesAgo) * 60) }
         withAnimation(.snappy) { guess = g }
     }
 
@@ -123,8 +181,9 @@ struct MealCard: View {
 
     private func result(_ g: MealGuess) -> some View {
         let fatty = Meal.isFatty(fat: g.fat, protein: g.protein)
-        let base = model.plan(carbs: carbs, fatty: fatty, now: now), plan = byHand.map { base.split($0, fatty: fatty, rules: model.settings.meal) } ?? base
-        let blocked = base.hold == .low || base.hold == .lowAhead || !checked
+        let linked = model.dose(near: eaten ?? now)
+        let base = model.plan(carbs: carbs, fatty: fatty, eaten: eaten, now: now), plan = byHand.map { base.split($0, fatty: fatty, rules: model.settings.meal) } ?? base
+        let blocked = base.hold == .low || base.hold == .lowAhead || base.hold == .late || !checked
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 if let image { Image(uiImage: image).resizable().scaledToFill().frame(width: 54, height: 54).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)) }
@@ -135,16 +194,22 @@ struct MealCard: View {
                 Spacer(minLength: 0)
                 Button(action: close) { Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.soft).frame(width: 44, height: 44) }.accessibilityLabel("إغلاق")
             }
-            stepper("\(carbs) غ كارب", "الصورة: بين \(g.carbsLow) و\(g.carbsHigh)", less: "كارب أقل", more: "كارب أكثر") { up in
+            stepper("\(carbs) غ كارب", g.carbsHigh > 0 ? "المتوقع بين \(g.carbsLow) و\(g.carbsHigh)" : "حطه بنفسك", less: "كارب أقل", more: "كارب أكثر") { up in
                 carbs = min(300, max(0, carbs + (up ? 5 : -5)))
                 checked = true
                 byHand = nil
             }
+            when
             if !checked {
-                said("الصورة غير واضحة. عدّل الكارب أو أكّده.", Theme.high)
+                said(g.carbsHigh > 0 ? "الكمية غير واضحة. عدّل الكارب أو أكّده." : "عدّل الكارب ثم أكّده.", Theme.high)
                 Button { checked = true } label: { Text("\(carbs) غ صحيح").font(Theme.sans(18, .bold)).frame(maxWidth: .infinity, minHeight: 54) }.buttonStyle(Outline())
             } else {
+                if let linked {
+                    // The dose is already on the chart: the meal joins it, and no second one is offered.
+                    said("معها جرعة \(Say.units(linked.units)) المسجلة \(Say.clock(linked.date)).", Theme.dose)
+                } else {
                 switch base.hold {
+                case .late: said("مر عليها أكثر من ساعة ونصف، فلا وحدات. تنحفظ فقط.", Theme.soft)
                 case .low: said("سكرك تحت 70. ارفعه أولاً، ثم احسب الجرعة.", Theme.low)
                 case .lowAhead: said("متوقع هبوط قريب، فلا وحدات الآن.", Theme.low)
                 case .noRatio where byHand == nil:
@@ -157,15 +222,46 @@ struct MealCard: View {
                     }
                     if plan.later > 0 { said(parts(base), Theme.soft) }
                 }
-                let units = blocked || (base.hold != nil && byHand == nil) ? 0 : plan.units
-                Button { save(g, plan, units) } label: {
-                    Text(units > 0 ? "سجّل \(Say.units(units))" : "احفظ الوجبة بلا جرعة").font(Theme.sans(19, .bold, relativeTo: .title3)).frame(maxWidth: .infinity, minHeight: 56)
                 }
-                .buttonStyle(Solid(color: units > 0 ? Theme.dose : Theme.soft))
+                let units = linked != nil || blocked || (base.hold != nil && byHand == nil) ? 0 : plan.units
+                Button { save(g, plan, units) } label: {
+                    Text(units > 0 ? "سجّل \(Say.units(units))" : linked != nil ? "احفظ الوجبة" : "احفظ الوجبة بلا جرعة").font(Theme.sans(19, .bold, relativeTo: .title3)).frame(maxWidth: .infinity, minHeight: 56)
+                }
+                .buttonStyle(Solid(color: units > 0 ? Theme.dose : linked != nil ? Theme.dose : Theme.soft))
             }
             if !g.note.isEmpty { said(g.note, Theme.soft) }
         }
         .padding(18)
+    }
+
+    /// When it was eaten: five minutes at a time, or the wheel under the clock.
+    private var when: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 6) {
+                time("chevron.right", "بعدها بخمس دقائق", 5)
+                Button { types = false; withAnimation(.snappy) { hasWheel.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Text("وقت الأكل").font(Theme.sans(15)).foregroundStyle(Theme.soft)
+                        Text(eaten.map { Say.clock($0) } ?? "الآن").font(Theme.sans(19, .bold)).foregroundStyle(Theme.ink).contentTransition(.numericText())
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("وقت الأكل، \(eaten.map { Say.clock($0) } ?? "الآن")")
+                time("chevron.left", "قبلها بخمس دقائق", -5)
+            }
+            if hasWheel {
+                DatePicker("وقت الأكل", selection: Binding(get: { eaten ?? Date() }, set: { eaten = $0; byHand = nil }), in: Date().addingTimeInterval(-86400)...Date()).datePickerStyle(.wheel).labelsHidden().frame(height: 120).clipped()
+            }
+        }
+    }
+
+    private func time(_ symbol: String, _ label: String, _ minutes: Double) -> some View {
+        Button {
+            UISelectionFeedbackGenerator().selectionChanged()
+            let t = (eaten ?? Date()).addingTimeInterval(minutes * 60)
+            withAnimation(.snappy(duration: 0.2)) { eaten = t > Date().addingTimeInterval(-60) ? nil : t; byHand = nil }
+        } label: { Image(systemName: symbol).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.dose).frame(width: 48, height: 44).background(Theme.dose.opacity(0.1), in: Capsule()) }
+            .buttonStyle(.plain).buttonRepeatBehavior(.enabled).accessibilityLabel(label)
     }
 
     /// The arithmetic in one line.
@@ -201,7 +297,8 @@ struct MealCard: View {
 
     private func save(_ g: MealGuess, _ p: MealPlan, _ units: Int) {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        model.log(g, carbs: carbs, units: units, later: units > 0 ? p.later : 0, laterAfter: p.laterAfter)
+        let id = model.log(g, carbs: carbs, units: units, later: units > 0 ? p.later : 0, laterAfter: p.laterAfter, eaten: eaten)
+        if let image { MealPhotos.save(image, for: id) }
         close()
     }
 }

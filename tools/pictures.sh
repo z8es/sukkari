@@ -37,6 +37,7 @@ WAIT=11 shoot "$ID" steps -insights -scroll 8
 shoot "$ID" report -report
 shoot "$ID" meal -meal
 shoot "$ID" camera -camera
+shoot "$ID" plates -plates
 shoot "$ID" coach -coach
 shoot "$ID" chat -chat
 shoot "$ID" setup -setup

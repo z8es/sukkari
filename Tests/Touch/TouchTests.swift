@@ -148,4 +148,35 @@ final class TouchTests: XCTestCase {
         XCTAssertTrue(text("سُجّلت").waitForExistence(timeout: 20))
         shoot("19-kept")
     }
+
+    /// A meal written in words without a key, an hour ago, then moved and deleted on the chart.
+    func testAMealInWords() {
+        XCTAssertTrue(wheel.waitForExistence(timeout: 240))
+        button("صوّر وجبتك").tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        sleep(2)
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for b in ["Allow", "OK", "سماح"] where board.buttons[b].exists { board.buttons[b].tap() }
+        field.tap()
+        field.typeText("tuna\n")
+        XCTAssertTrue(button("كارب أكثر").waitForExistence(timeout: 20))
+        for _ in 0..<6 { button("كارب أكثر").tap() }
+        for _ in 0..<5 { button("قبلها بخمس دقائق").tap() }
+        sleep(1)
+        shoot("20-words")
+        button("احفظ الوجبة").exists ? button("احفظ الوجبة").tap() : button("سجّل ").tap()
+        let plate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "وجبة ")).firstMatch
+        XCTAssertTrue(plate.waitForExistence(timeout: 20))
+        sleep(1)
+        shoot("21-on-chart")
+        plate.tap()
+        XCTAssertTrue(button("كارب أقل").waitForExistence(timeout: 20))
+        for _ in 0..<5 { button("قبلها بدقيقة").tap() }
+        sleep(1)
+        shoot("22-meal-bubble")
+        button("احذفها").tap()
+        sleep(2)
+        XCTAssertFalse(plate.exists)
+    }
 }

@@ -177,4 +177,22 @@ final class ModelTests: XCTestCase {
         m.store(Dose(date: Date().addingTimeInterval(30 * 60), units: 3))
         XCTAssertNil(m.waitingMeal())
     }
+
+    /// A dose logged before the meal was written down belongs to it, once.
+    func testAMealJoinsTheDoseBesideIt() throws {
+        let m = try model(), d = Dose(date: Date().addingTimeInterval(-70 * 60), units: 11)
+        m.store(d)
+        let eaten = Date().addingTimeInterval(-60 * 60), g = MealGuess(name: "كبسة", carbs: 90, carbsLow: 70, carbsHigh: 120, fat: 10, protein: 20)
+        XCTAssertEqual(m.dose(near: eaten)?.id, d.id)
+        XCTAssertNil(m.dose(near: Date()))
+        m.log(g, carbs: 90, units: 0, eaten: eaten)
+        XCTAssertEqual(m.meals.first?.dose, d.id)
+        XCTAssertEqual(m.doses.count, 1)
+        XCTAssertNil(m.dose(near: eaten), "it has its meal")
+        var x = try XCTUnwrap(m.meals.first)
+        x.date = x.date.addingTimeInterval(-600); x.carbs = 80
+        m.change(x)
+        XCTAssertEqual(m.meals.first?.carbs, 80)
+        XCTAssertEqual(m.meals.count, 1)
+    }
 }

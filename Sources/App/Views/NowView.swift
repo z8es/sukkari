@@ -71,7 +71,7 @@ struct NowView: View {
             }
             // The meal takes the chart's place too, so that its last button is on the screen.
             if !hasCamera {
-                ProfileChart(readings: model.recent, forecast: reading == nil ? nil : model.forecast, doses: model.doses, now: now, span: ChartHours(rawValue: hours) ?? .three)
+                ProfileChart(readings: model.recent, forecast: reading == nil ? nil : model.forecast, doses: model.doses, meals: model.meals.filter { $0.date > now.addingTimeInterval(-26 * 3600) }, now: now, span: ChartHours(rawValue: hours) ?? .three)
                     .frame(height: said.detail == nil ? chart : chart - 26)
                 HourTabs(chosen: ChartHours(rawValue: hours) ?? .three) { h in
                     UISelectionFeedbackGenerator().selectionChanged()

@@ -440,15 +440,21 @@ final class AppModel: ObservableObject {
         return doses.contains { $0.id != m.dose && $0.date > m.date.addingTimeInterval(20 * 60) } ? nil : m
     }
 
-    func plan(carbs: Int, fatty: Bool, now: Date = Date()) -> MealPlan {
+    /// A dose already logged around the time of eating, and not yet another meal's.
+    func dose(near eaten: Date) -> Dose? {
+        doses.filter { d in abs(d.date.timeIntervalSince(eaten)) <= 30 * 60 && !meals.contains { $0.dose == d.id } }.min { abs($0.date.timeIntervalSince(eaten)) < abs($1.date.timeIntervalSince(eaten)) }
+    }
+
+    func plan(carbs: Int, fatty: Bool, eaten: Date? = nil, now: Date = Date()) -> MealPlan {
         let live = liveReading(at: now)
-        return MealPlan.make(carbs: carbs, fatty: fatty, mgdl: live?.mgdl, lowAhead: live != nil && lowIsAhead, doses: doses, rules: settings.meal, doseMinutes: settings.rules.doseMinutes, now: now)
+        return MealPlan.make(carbs: carbs, fatty: fatty, mgdl: live?.mgdl, lowAhead: live != nil && lowIsAhead, doses: doses, rules: settings.meal, doseMinutes: settings.rules.doseMinutes, now: now, eaten: eaten)
     }
 
     /// Keeps a meal, and its dose when there is one.
-    func log(_ guess: MealGuess, carbs: Int, units: Int, later: Int = 0, laterAfter: Int = 0) {
-        let now = Date(), dose = units > 0 ? Dose(date: now, units: DosePad.clamp(units), source: .app) : nil
-        let m = Meal(date: now, name: guess.name, carbs: carbs, guessed: guess.carbs, fat: guess.fat, protein: guess.protein, dose: dose?.id,
+    @discardableResult
+    func log(_ guess: MealGuess, carbs: Int, units: Int, later: Int = 0, laterAfter: Int = 0, eaten: Date? = nil) -> UUID {
+        let now = Date(), before = units > 0 ? nil : self.dose(near: eaten ?? now), dose = units > 0 ? Dose(date: now, units: DosePad.clamp(units), source: .app) : nil
+        let m = Meal(date: eaten ?? now, name: guess.name, carbs: carbs, guessed: guess.carbs, fat: guess.fat, protein: guess.protein, dose: dose?.id ?? before?.id,
                      later: later, laterAt: later > 0 ? now.addingTimeInterval(Double(laterAfter) * 60) : nil)
         attempt("save meal") { try database.save(m) }
         if live, settings.health { HealthLink.save(m) }
@@ -457,6 +463,16 @@ final class AppModel: ObservableObject {
             withAnimation(.snappy) { justLogged = dose; justRemoved = nil }
         } else { reload() }
         if live, later > 0 { notifier.scheduleLater(m, latest: latest, lowAhead: lowIsAhead) }
+        analyse()
+        return m.id
+    }
+
+    /// A meal corrected on the chart: its name, carbohydrate or time.
+    func change(_ meal: Meal) {
+        attempt("save meal") { try database.save(meal) }
+        if live, settings.health { HealthLink.save(meal) }
+        reload()
+        analyse()
     }
 
     /// A meal without a dose of its own; one logged around the same time belongs to it.
@@ -472,6 +488,7 @@ final class AppModel: ObservableObject {
     func delete(meal id: UUID) {
         if waitingMeal()?.id == id { cancelLater() }
         attempt("delete meal") { try database.delete(meal: id) }
+        MealPhotos.remove(id)
         if live, settings.health { HealthLink.remove(id) }
         reload()
         analyse()
