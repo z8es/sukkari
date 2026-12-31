@@ -5,7 +5,7 @@ set -o pipefail
 say() { echo "$(date +%T) $*"; }
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; } # seconds, then the command
 mkdir -p build
-PROJECT=(-project Sukkari.xcodeproj -scheme Sukkari -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO)
+PROJECT=(-project Sukkari.xcodeproj -scheme Sukkari -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO ARCHS=arm64)
 SHOWN="error:|warning: (var|unused|un)|Test Case.*(failed)|Executed|\*\* |learned from"
 
 say "Compiling"
@@ -28,12 +28,21 @@ done
 [ -n "$ID" ] || { say "No simulator would start"; exit 1; }
 echo "$ID" > /tmp/simulator
 
-for try in 1 2; do
-  say "Testing, try $try"
-  limit 900 xcodebuild test-without-building "${PROJECT[@]}" -destination "id=$ID" -parallel-testing-enabled NO 2>&1 \
-    | tee -a build/test.log | grep --line-buffered -E "$SHOWN"
-  STATUS=$?
-  grep -qE "Executed [0-9]+ tests" build/test.log && break # it ran: the result stands, whatever it is
+# Seconds, then a command. Its words go straight to the log: a pipe would wait for every child a killed command leaves.
+run() {
+  local left=$1 pid; shift
+  "$@" >> build/test.log 2>&1 & pid=$!
+  while kill -0 $pid 2>/dev/null; do
+    if (( (left -= 3) < 0 )); then pkill -9 -P $pid; kill -9 $pid; say "Out of time"; return 124; fi
+    sleep 3
+  done
+  wait $pid
+}
+WORST=0
+for part in SukkariTests WidgetTests; do
+  say "$part"; FROM=$(wc -l < build/test.log)
+  run 720 xcodebuild test-without-building "${PROJECT[@]}" -destination "id=$ID" -parallel-testing-enabled NO -only-testing:"$part" || WORST=$?
+  tail -n +"$((FROM + 1))" build/test.log | grep -E "$SHOWN|PictureTests.*passed"
 done
 say "Done"
-exit $STATUS
+exit $WORST
