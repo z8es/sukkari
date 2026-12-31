@@ -1,0 +1,17 @@
+# Says which public key private.box must be sealed to. Needed once, after the secret APPLE_KEY is set or changed.
+name: address
+on: { workflow_dispatch: {} }
+permissions: { contents: write }
+jobs:
+  address:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Address
+        env: { APPLE_KEY: "${{ secrets.APPLE_KEY }}", TOKEN: "${{ github.token }}" }
+        run: |
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+          python3 -m venv /tmp/py && /tmp/py/bin/pip install -q cryptography
+          mkdir /tmp/out && /tmp/py/bin/python tools/private.py address > /tmp/out/address.txt
+          cd /tmp/out && git init -q -b ci-address && git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -qm Address && git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" ci-address

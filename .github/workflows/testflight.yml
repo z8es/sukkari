@@ -13,6 +13,4 @@ jobs:
       - name: Sign and send
         env:
           APPLE_KEY: ${{ secrets.APPLE_KEY }}
-          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ vars.APPLE_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER_ID: ${{ vars.APPLE_ISSUER_ID }}
         run: bash tools/testflight.sh

@@ -5,7 +5,12 @@ set -euo pipefail
 LOG=/tmp/testflight.log; : > "$LOG"
 BUILD=$((1000 + GITHUB_RUN_NUMBER))
 clean() {
-  sed -E $'s/\x1b\\[[0-9;]*m//g' | sed -E 's/(Apple|iPhone) Distribution: [^"]*/(certificate)/g; s/\(?[A-Z0-9]{10}\)?\.com\./(team).com./g; s/\([A-Z0-9]{10}\)/(team)/g; s/(TEAM|Team|team)[A-Za-z_ ]*[=:] *"?[A-Z0-9]{10}/(team)/g; s/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[a-z]+/(address)/g'
+  sed -E $'s/\x1b\\[[0-9;]*m//g' | sed -E \
+    -e 's/(Apple|iPhone) Distribution: [^"]*/(certificate)/g' \
+    -e 's/\(?[A-Z0-9]{10}\)?\.com\./(team).com./g' -e 's/\([A-Z0-9]{10}\)/(team)/g' \
+    -e 's/(TEAM|Team|team)([A-Za-z_ -]*[=:] *"?)[A-Z0-9]{10}/\1\2(team)/g' \
+    -e 's/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[a-z]+/(address)/g' \
+    -e "s/${APP_STORE_CONNECT_KEY_IDENTIFIER:-no key}/(key)/g" -e "s/${APP_STORE_CONNECT_ISSUER_ID:-no issuer}/(issuer)/g"
 }
 step() {
   local name=$1; shift
@@ -17,8 +22,9 @@ step() {
   fi
 }
 unpack() {
-  python tools/private.py open /tmp/private
-  mkdir -p Shared/Fonts Private && cp /tmp/private/*.otf Shared/Fonts/ && cp /tmp/private/owner.txt Private/
+  python tools/private.py open /tmp/private && mkdir -p Shared/Fonts Private &&
+  cp /tmp/private/*.otf Shared/Fonts/ && cp /tmp/private/owner.txt Private/ &&
+  . /tmp/private/ids.env && export APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_ISSUER_ID
 }
 
 python3 -m venv /tmp/py; export PATH=/tmp/py/bin:$PATH

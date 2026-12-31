@@ -1,5 +1,5 @@
-# Compiles and tests the app and photographs every screen, with invented readings, whenever the code changes.
-# The log and the pictures come back on the branch ci-results.
+# Whenever the code changes: tests the app and photographs every screen with invented readings, and on a second Mac builds
+# it the way it goes to the phone, unsigned. The log and the pictures come back on the branch ci-results.
 name: check
 on:
   push: { branches: [main], paths-ignore: ["**.md"] }
@@ -7,6 +7,18 @@ on:
 permissions: { contents: write }
 concurrency: { group: check, cancel-in-progress: true }
 jobs:
+  phone:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Code
+        run: git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+      - name: Build for the phone
+        run: bash tools/phone.sh
+      - name: Send the findings back
+        if: always()
+        run: bash tools/results.sh phone "${{ job.status }}"
+        env: { TOKEN: "${{ github.token }}" }
   check:
     runs-on: xcode-27
     timeout-minutes: 50
