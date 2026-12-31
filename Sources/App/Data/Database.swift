@@ -125,6 +125,20 @@ final class Database {
         return out
     }
 
+    /// Three months of readings summed up where they lie, fast enough to repeat with every reading.
+    func stats(from: Date, to: Date) throws -> Stats {
+        var out = Stats([])
+        let sql = """
+        SELECT COUNT(*), SUM(mgdl), SUM(mgdl * mgdl), SUM(mgdl < 54), SUM(mgdl >= 54 AND mgdl < 70), SUM(mgdl >= 70 AND mgdl <= 180),
+               SUM(mgdl > 180 AND mgdl <= 250), SUM(mgdl > 250) FROM readings WHERE t >= ? AND t <= ?
+        """
+        try run(sql, [.int(Self.stamp(from)), .int(Self.stamp(to))]) { s in
+            out = Stats(count: Int(sqlite3_column_int64(s, 0)), sum: sqlite3_column_double(s, 1), squares: sqlite3_column_double(s, 2),
+                        zones: (3...7).map { Int(sqlite3_column_int64(s, $0)) })
+        }
+        return out
+    }
+
     func firstReading() throws -> Date? {
         var d: Date?
         try run("SELECT t FROM readings ORDER BY t LIMIT 1") { d = Self.date($0, 0) }

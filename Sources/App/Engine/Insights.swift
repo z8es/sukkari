@@ -28,6 +28,21 @@ struct Stats: Equatable {
         veryHigh = share { $0 > 250 }
     }
 
+    /// The same numbers out of sums the database has already made.
+    init(count: Int, sum: Double, squares: Double, zones: [Int]) {
+        guard count > 0, zones.count == 5 else { return }
+        let n = Double(count)
+        self.count = count
+        days = n / 288
+        mean = sum / n
+        cv = (max(0, squares - sum * sum / n) / max(1, n - 1)).squareRoot() / mean
+        veryLow = Double(zones[0]) / n
+        low = Double(zones[1]) / n
+        inRange = Double(zones[2]) / n
+        high = Double(zones[3]) / n
+        veryHigh = Double(zones[4]) / n
+    }
+
     /// Glucose Management Indicator: Bergenstal et al., Diabetes Care 2018.
     static func gmi(mean: Double) -> Double { 3.31 + 0.02392 * mean }
 }

@@ -39,6 +39,7 @@ struct SukkariApp: App {
                 .environmentObject(model)
                 .app()
                 .onOpenURL { model.open($0) }
+                .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) { Button("حسناً") {} }
         }
         .onChange(of: phase) { _, new in
             if new == .active { model.appeared() }

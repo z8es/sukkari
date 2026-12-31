@@ -59,10 +59,10 @@ struct DoseLog: View {
                             .swipeActions { Button("حذف", role: .destructive) { model.remove(d.id); reload() } }
                         }
                     } header: {
-                        HStack { Text(Say.day(day)); Spacer(); Text("المجموع \(Say.units(days[day]!.reduce(0) { $0 + $1.units }, subject: true))") }
+                        HStack { Text(Say.day(day)); Spacer(); Text("\(Say.units(days[day]!.reduce(0) { $0 + $1.units }, subject: true)) في \(Say.shots(days[day]!.count))") }
                     }
                 }
-                if doses.isEmpty { Text("لا توجد جرعات في آخر 60 يوماً.").foregroundStyle(Theme.soft) }
+                if doses.isEmpty { Text("لا توجد جرعات في آخر 90 يوماً.").foregroundStyle(Theme.soft) }
             }
             .sheetStyle("سجل الجرعات") { dismiss() }
         }
@@ -70,26 +70,7 @@ struct DoseLog: View {
         .sheet(item: $editing, onDismiss: reload) { DoseEditor(dose: $0) }
     }
 
-    private func reload() { doses = (try? model.database.doses(from: Date().addingTimeInterval(-60 * 86400))) ?? [] }
-}
-
-private struct DoseEditor: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.dismiss) private var dismiss
-    @State var dose: Dose
-
-    var body: some View {
-        VStack(spacing: 18) {
-            Text("تصحيح الجرعة").font(Theme.sans(20, .bold)).foregroundStyle(Theme.ink)
-            DoseDial(units: $dose.units).frame(width: 150, height: 150)
-            DatePicker("الوقت", selection: $dose.date, in: ...Date()).font(Theme.sans(16))
-            Button { model.change(dose); dismiss() } label: { Text("حفظ").font(Theme.sans(18, .bold)).frame(maxWidth: .infinity, minHeight: 52) }.buttonStyle(Solid(color: Theme.dose))
-        }
-        .padding(24)
-        .presentationDetents([.height(400)])
-        .presentationBackground(Theme.paper)
-        .app()
-    }
+    private func reload() { doses = (try? model.database.doses(from: Date().addingTimeInterval(-92 * 86400))) ?? [] }
 }
 
 extension View {

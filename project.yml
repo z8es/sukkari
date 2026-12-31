@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.3.1"
+    MARKETING_VERSION: "0.4.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
 targets:
@@ -29,6 +29,9 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleURLTypes: [{ CFBundleURLName: com.z8es.sukkari, CFBundleURLSchemes: [sukkari] }]
+        # A Clarity export opens straight from another app's share sheet; iOS hands over a copy.
+        CFBundleDocumentTypes: [{ CFBundleTypeName: Clarity export, CFBundleTypeRole: Viewer, LSHandlerRank: Alternate, LSItemContentTypes: [public.comma-separated-values-text] }]
+        LSSupportsOpeningDocumentsInPlace: false
         ITSAppUsesNonExemptEncryption: false
         NSBluetoothAlwaysUsageDescription: يقرأ التطبيق سكرك مباشرة من حساس Dexcom G7 عبر البلوتوث.
         NSHealthShareUsageDescription: يستورد قراءات السكر السابقة ليتعلم منها. لا يكتب شيئاً في تطبيق صحة.

@@ -46,16 +46,20 @@ enum Trainer {
         // Measure honestly first: learn from the older part, test on the newest.
         let cut = samples[Int(Double(samples.count) * 0.7)].date
         let older = samples.filter { $0.date < cut.addingTimeInterval(-3600) }
-        var report = PersonalModel.Report()
+        var choices: [String: PersonalModel.Report] = [:]
         if days >= 5, older.count > 288 {
             var trial = fit(older, days: days, now: now)
-            trial.threshold = pickThreshold(older, runs: runs, model: trial, caution: caution)
-            report = measure(samples.filter { $0.date >= cut }, runs: runs, model: trial)
+            let newest = samples.filter { $0.date >= cut }
+            for c in Caution.allCases {
+                trial.threshold = pickThreshold(older, runs: runs, model: trial, caution: c)
+                choices[c.rawValue] = measure(newest, runs: runs, model: trial)
+            }
         }
 
         var model = fit(samples, days: days, now: now)
         model.threshold = pickThreshold(samples, runs: runs, model: model, caution: caution)
-        model.report = report
+        model.report = choices[caution.rawValue] ?? .init()
+        model.choices = choices
         return model
     }
 

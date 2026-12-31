@@ -13,6 +13,8 @@ struct PersonalModel: Codable, Equatable {
     var trainedAt: Date
     var days: Double
     var report: Report
+    /// The same test for each of the three settings, so that the choice between them can be an informed one.
+    var choices: [String: Report]?
 
     /// Measured on the most recent days, which the measured version had not learned from.
     struct Report: Codable, Equatable {

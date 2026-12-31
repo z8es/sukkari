@@ -24,6 +24,10 @@ ready() {
 ID=$(cat /tmp/simulator); ready "$ID"
 sim 90 xcrun simctl launch "$ID" com.z8es.sukkari -demo >/dev/null; sleep $(( 5 * PACE ))
 shoot "$ID" now
+shoot "$ID" balance -scroll 1
+shoot "$ID" doses -scroll 2
+shoot "$ID" time -time
+shoot "$ID" day -day
 shoot "$ID" falling -falling
 shoot "$ID" insights -insights
 WAIT=11 shoot "$ID" insights-2 -insights -scroll 2

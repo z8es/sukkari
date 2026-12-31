@@ -1,15 +1,25 @@
 import SwiftUI
 import Charts
 
-/// The last hours and the next one, drawn like a ground profile: solid land behind, a widening
-/// estimate ahead. Doses stand on the baseline for as long as they work.
+/// How far back the chart looks.
+enum ChartHours: Int, CaseIterable, Identifiable {
+    case three = 3, six = 6, twelve = 12, day = 24
+    var id: Int { rawValue }
+    var label: String { rawValue < 11 ? "\(rawValue) ساعات" : "\(rawValue) ساعة" }
+    /// The dots shrink as more of them share the width: one every five minutes, 36 to 288 of them.
+    var dot: CGFloat { self == .three ? 30 : self == .six ? 19 : self == .twelve ? 10 : 6 }
+    var stride: Int { self == .three ? 1 : self == .six ? 2 : self == .twelve ? 3 : 6 }
+}
+
+/// The last hours and the next one: a dot for every reading, as on the Dexcom screen, over a faint ground, and a
+/// widening estimate ahead. Doses stand on the baseline for as long as they work.
 struct ProfileChart: View {
     var readings: [GlucoseReading]
     var forecast: Forecast?
     var doses: [Dose]
     var doseMinutes: Int
     var now: Date
-    var hours = 3.0
+    var span = ChartHours.three
     @State private var touched: Date?
 
     private static let bottom = 36.0
@@ -17,7 +27,7 @@ struct ProfileChart: View {
     private struct Piece: Identifiable { var id: Int; var points: [GlucoseReading] }
     private struct Step: Identifiable { var id: Int; var date: Date; var low: Double; var mid: Double; var high: Double }
 
-    private var start: Date { now.addingTimeInterval(-hours * 3600) }
+    private var start: Date { now.addingTimeInterval(-Double(span.rawValue) * 3600) }
     private var end: Date { now.addingTimeInterval(forecast == nil ? 600 : 3900) }
 
     var body: some View {
@@ -26,8 +36,8 @@ struct ProfileChart: View {
         Chart {
             band
             ground(pieces(shown), top)
-            marks(shown, top)
             ahead(shown.last, top)
+            marks(shown, top)
             doseMarks
             reader(shown)
         }
@@ -41,7 +51,7 @@ struct ProfileChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .stride(by: .hour)) { v in
+            AxisMarks(values: .stride(by: .hour, count: span.stride)) { v in
                 AxisGridLine().foregroundStyle(Theme.line)
                 AxisValueLabel(anchor: .top) {
                     if let d = v.as(Date.self) { Text(Say.clock(d)).font(Theme.sans(12, relativeTo: .caption2)).foregroundStyle(Theme.soft) }
@@ -50,7 +60,7 @@ struct ProfileChart: View {
         }
         // Time runs left to right, as on the Dexcom screen.
         .environment(\.layoutDirection, .leftToRight)
-        .accessibilityLabel("منحنى السكر لآخر \(Int(hours)) ساعات والساعة القادمة")
+        .accessibilityLabel("منحنى السكر لآخر \(span.label) والساعة القادمة")
     }
 
     @ChartContentBuilder private var band: some ChartContent {
@@ -62,21 +72,19 @@ struct ProfileChart: View {
         ForEach(pieces) { piece in
             ForEach(piece.points) { p in
                 AreaMark(x: .value("الوقت", p.date), yStart: .value("الأرض", Self.bottom), yEnd: .value("السكر", clamp(p.mgdl, top)), series: .value("جزء", "a\(piece.id)"))
-                    .foregroundStyle(LinearGradient(colors: [Theme.land.opacity(0.26), Theme.land.opacity(0.05)], startPoint: .top, endPoint: .bottom))
-                    .interpolationMethod(.monotone)
-            }
-            ForEach(piece.points) { p in
-                LineMark(x: .value("الوقت", p.date), y: .value("السكر", clamp(p.mgdl, top)), series: .value("جزء", "l\(piece.id)"))
-                    .foregroundStyle(Theme.ink)
-                    .lineStyle(StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+                    .foregroundStyle(LinearGradient(colors: [Theme.land.opacity(0.13), Theme.land.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                     .interpolationMethod(.monotone)
             }
         }
     }
 
     @ChartContentBuilder private func marks(_ shown: [GlucoseReading], _ top: Double) -> some ChartContent {
-        ForEach(shown.filter { $0.zone != .inRange }) { r in
-            PointMark(x: .value("الوقت", r.date), y: .value("السكر", clamp(r.mgdl, top))).symbolSize(34).foregroundStyle(Theme.tint(r.zone))
+        ForEach(shown) { r in
+            PointMark(x: .value("الوقت", r.date), y: .value("السكر", clamp(r.mgdl, top))).symbolSize(span.dot).foregroundStyle(Theme.tint(r.zone))
+        }
+        if let last = shown.last {
+            PointMark(x: .value("الوقت", last.date), y: .value("السكر", clamp(last.mgdl, top))).symbolSize(150).foregroundStyle(Theme.card)
+            PointMark(x: .value("الوقت", last.date), y: .value("السكر", clamp(last.mgdl, top))).symbolSize(80).foregroundStyle(Theme.tint(last.zone))
         }
     }
 
@@ -92,10 +100,6 @@ struct ProfileChart: View {
                 .foregroundStyle(Theme.dose)
                 .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, dash: [2, 5]))
                 .interpolationMethod(.monotone)
-        }
-        if let last, !steps.isEmpty {
-            PointMark(x: .value("الوقت", last.date), y: .value("السكر", clamp(last.mgdl, top))).symbolSize(150).foregroundStyle(Theme.card)
-            PointMark(x: .value("الوقت", last.date), y: .value("السكر", clamp(last.mgdl, top))).symbolSize(80).foregroundStyle(Theme.tint(last.zone))
         }
     }
 

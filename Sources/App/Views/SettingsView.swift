@@ -49,6 +49,10 @@ struct SettingsView: View {
             }
             Toggle("قبل الهبوط", isOn: $model.settings.rules.warnsBeforeLow)
             Picker("مبكّر إلى أي حد", selection: $model.settings.caution) { ForEach(Trainer.Caution.allCases) { Text($0.label).tag($0) } }
+            if let tested = model.personal?.choices?[model.settings.caution.rawValue], tested.lows > 0 {
+                Text("جرّبته على آخر \(Say.days(max(1, Int(tested.testDays.rounded())))) من قراءاتك: سبق \(tested.warned) من \(Say.lows(tested.lows)) بنحو \(Say.duration(minutes: tested.medianLead))، مع \(Say.decimal(tested.extraPerDay)) تنبيه زائد في اليوم.")
+                    .font(Theme.sans(14, relativeTo: .footnote)).foregroundStyle(Theme.soft)
+            }
             Toggle("عند النزول السريع", isOn: $model.settings.rules.warnsOnFall)
             Toggle("عند الارتفاع", isOn: $model.settings.rules.warnsOnRise)
             Toggle("إذا بقي مرتفعاً ساعة", isOn: $model.settings.rules.warnsOnHigh)
@@ -122,15 +126,7 @@ struct SettingsView: View {
         importing = true
         Task { @MainActor in
             defer { importing = false }
-            do {
-                let url = try result.get()
-                let open = url.startAccessingSecurityScopedResource()
-                defer { if open { url.stopAccessingSecurityScopedResource() } }
-                let text = try String(contentsOf: url, encoding: .utf8)
-                let c = try await Task.detached { try ClarityFile.parse(text) }.value
-                let added = try model.importHistory(c.readings, doses: c.doses)
-                message = "أُضيف \(added.readings) قراءة و\(Say.doses(added.doses)). بدأ التعلم منها."
-            } catch { message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
+            do { message = await model.importFile(try result.get()) } catch { message = error.localizedDescription }
         }
     }
 

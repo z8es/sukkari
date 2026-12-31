@@ -45,6 +45,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var isLearning = false
     @Published private(set) var isAnalysing = false
     @Published private(set) var justLogged: Dose?
+    /// Time in range and swing for today, 7, 14, 30 and 90 days, and what was injected on each day.
+    @Published private(set) var balance: [Span: Stats] = [:]
+    @Published private(set) var tally = DoseTally(today: .init(date: Date()))
+    /// Something to say once, such as what a file brought.
+    @Published var notice: String?
     /// Without notifications the app can warn no one, so the first screen says so.
     @Published private(set) var isMuted = false
     @Published var dialPulse = 0
@@ -130,6 +135,9 @@ final class AppModel: ObservableObject {
         attempt("load") {
             recent = try database.readings(from: from)
             doses = try database.doses(from: from)
+            let now = Date()
+            for span in Span.allCases { balance[span] = try database.stats(from: span.start(now), to: now) }
+            tally = DoseTally.make(doses: try database.doses(from: now.addingTimeInterval(-92 * 86400)), now: now)
         }
     }
 
@@ -308,7 +316,7 @@ final class AppModel: ObservableObject {
     }
 
     /// The same number again within a quarter of an hour is more often a second tap than a second dose.
-    func looksRepeated(_ units: Int, now: Date = Date()) -> Dose? { doses.last { $0.units == units && abs(now.timeIntervalSince($0.date)) < 15 * 60 } }
+    func looksRepeated(_ units: Int, at date: Date = Date()) -> Dose? { doses.last { $0.units == units && abs(date.timeIntervalSince($0.date)) < 15 * 60 } }
 
     @discardableResult
     func log(units: Int, at date: Date = Date()) -> Dose {
@@ -359,6 +367,10 @@ final class AppModel: ObservableObject {
     }
 
     func open(_ url: URL) {
+        if url.isFileURL {
+            Task { @MainActor in notice = await importFile(url) }
+            return
+        }
         switch url.host {
         case SharedBox.dialURL.host: focusDial()
         case SharedBox.insightsURL.host: tab = .insights
@@ -441,6 +453,23 @@ final class AppModel: ObservableObject {
         learn()
         refreshAlmanac(force: true)
         return (r, d)
+    }
+
+    /// A Clarity export, picked in the settings or opened from another app. Says what it brought.
+    @MainActor func importFile(_ url: URL) async -> String {
+        let isOpen = url.startAccessingSecurityScopedResource()
+        defer {
+            if isOpen { url.stopAccessingSecurityScopedResource() }
+            // iOS hands an opened file over as a copy, which has done its work.
+            if url.pathComponents.contains("Inbox") { try? FileManager.default.removeItem(at: url) }
+        }
+        do {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let c = try await Task.detached(priority: .userInitiated) { try ClarityFile.parse(text) }.value
+            let added = try importHistory(c.readings, doses: c.doses)
+            guard added.readings + added.doses > 0 else { return "كل ما في الملف موجود عندك." }
+            return "أُضيف \(added.readings) قراءة و\(Say.doses(added.doses)). أتعلم منها الآن."
+        } catch { return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
     }
 
     func add(_ lab: Database.Lab) { attempt("save lab") { try database.save(lab) }; analyse(); refreshAlmanac(force: true) }

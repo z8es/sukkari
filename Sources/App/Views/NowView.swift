@@ -1,26 +1,37 @@
 import SwiftUI
 
+/// What matters this minute fills the first screenful: the number, the next hour, the chart and the dose wheel.
+/// Below it, one scroll away: the range and the swing over five stretches of time, the doses, and one finding.
 struct NowView: View {
     @EnvironmentObject private var model: AppModel
+    @AppStorage("chartHours") private var hours = ChartHours.three.rawValue
     @State private var showsSettings = false
 
     var body: some View {
-        // Ticks on its own, so the age and the stale check stay right with no new reading.
-        TimelineView(.periodic(from: .now, by: 5)) { context in
-            let now = context.date, reading = model.liveReading(at: now)
-            GeometryReader { space in
-                let tight = space.size.height < 640
-                VStack(spacing: tight ? 8 : 12) {
-                    header(reading, now: now)
-                    if model.isMuted { muted }
-                    hero(reading, tight: tight)
-                    Outlook(reading: reading, now: now)
-                    ProfileChart(readings: model.recent, forecast: reading == nil ? nil : model.forecast, doses: model.doses, doseMinutes: model.settings.rules.doseMinutes, now: now)
-                        .frame(maxHeight: .infinity)
-                    DoseCard(now: now)
+        GeometryReader { space in
+            let tight = space.size.height < 640
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(spacing: 16) {
+                        // Ticks on its own, so the age and the stale check stay right with no new reading.
+                        TimelineView(.periodic(from: .now, by: 5)) { context in
+                            minute(context.date, tight: tight, chart: min(330, max(200, space.size.height - (tight ? 462 : 486))))
+                        }
+                        BalanceCard().id(1)
+                        DosesCard().id(2)
+                        FindingCard().id(3)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 10)
+                .scrollIndicators(.hidden)
+                #if DEBUG
+                .task {
+                    guard Demo.has("demo") else { return }
+                    hours = Demo.has("day") ? 24 : 3
+                    if model.tab == .now, let n = Demo.section { try? await Task.sleep(for: .seconds(4)); scroll.scrollTo(n, anchor: .top) }
+                }
+                #endif
             }
         }
         .background(Theme.paper.ignoresSafeArea())
@@ -28,6 +39,20 @@ struct NowView: View {
         #if DEBUG
         .task { if Demo.has("settings") { showsSettings = true } }
         #endif
+    }
+
+    private func minute(_ now: Date, tight: Bool, chart: CGFloat) -> some View {
+        let reading = model.liveReading(at: now)
+        return VStack(spacing: tight ? 8 : 10) {
+            header(reading, now: now)
+            if model.isMuted { muted }
+            hero(reading, tight: tight)
+            Outlook(reading: reading, now: now)
+            HoursPicker(hours: $hours)
+            ProfileChart(readings: model.recent, forecast: reading == nil ? nil : model.forecast, doses: model.doses, doseMinutes: model.settings.rules.doseMinutes, now: now, span: ChartHours(rawValue: hours) ?? .three)
+                .frame(height: chart)
+            DoseCard(now: now)
+        }
     }
 
     private func header(_ reading: GlucoseReading?, now: Date) -> some View {
@@ -41,7 +66,7 @@ struct NowView: View {
             Button { showsSettings = true } label: { Image(systemName: "gearshape").font(.system(size: 20)).foregroundStyle(Theme.ink).frame(width: 44, height: 44) }
                 .accessibilityLabel("الإعدادات")
         }
-        .frame(height: 44)
+        .frame(height: 40)
     }
 
     private var muted: some View {
@@ -63,13 +88,13 @@ struct NowView: View {
     private func hero(_ reading: GlucoseReading?, tight: Bool) -> some View {
         HStack(alignment: .center, spacing: 14) {
             Text(reading?.display ?? "---")
-                .font(Theme.number(tight ? 84 : 104))
+                .font(Theme.number(tight ? 80 : 94))
                 .foregroundStyle(reading == nil ? Theme.soft : Theme.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .contentTransition(.numericText(value: Double(reading?.mgdl ?? 0)))
                 .animation(.snappy, value: reading?.mgdl)
-                .frame(height: tight ? 84 : 100)
+                .frame(height: tight ? 76 : 86)
             VStack(alignment: .leading, spacing: 4) {
                 TrendArrow(trend: reading == nil ? nil : Trend(rate: model.rate), size: 34, color: Theme.tint(reading?.zone))
                 Text(reading == nil ? " " : Trend(rate: model.rate)?.label ?? "بلا اتجاه بعد")
@@ -81,6 +106,59 @@ struct NowView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(reading.map { "السكر \($0.display)، \(Trend(rate: model.rate)?.label ?? "")" } ?? "لا توجد قراءة حالية")
+    }
+}
+
+/// 3, 6, 12 or 24 hours of the chart.
+struct HoursPicker: View {
+    @Binding var hours: Int
+    @Namespace private var pill
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(ChartHours.allCases) { h in
+                let isOn = h.rawValue == hours
+                Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.snappy(duration: 0.25)) { hours = h.rawValue } } label: {
+                    Text(h.label)
+                        .font(Theme.sans(15, isOn ? .bold : .medium, relativeTo: .subheadline))
+                        .foregroundStyle(isOn ? Theme.ink : Theme.soft)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .background { if isOn { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.card).shadow(color: .black.opacity(0.08), radius: 2, y: 1).matchedGeometryEffect(id: "pill", in: pill) } }
+                        .padding(3)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("آخر \(h.label)")
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .background(Theme.line.opacity(0.6), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+    }
+}
+
+/// The finding that matters most right now, with the way to the others.
+struct FindingCard: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        if let i = model.report?.insights.first {
+            Button { model.tab = .insights } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: i.tone == .attention ? "exclamationmark.circle.fill" : i.tone == .good ? "checkmark.circle.fill" : "info.circle.fill")
+                        .font(.system(size: 20)).foregroundStyle(i.tone == .attention ? Theme.low : i.tone == .good ? Theme.land : Theme.dose).padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(i.title).font(Theme.sans(17, .bold, relativeTo: .headline)).foregroundStyle(Theme.ink)
+                        Text(i.detail).font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.soft)
+                        Text("بقية التحليل").font(Theme.sans(15, .bold, relativeTo: .subheadline)).foregroundStyle(Theme.dose).padding(.top, 2)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .card()
+            }
+            .buttonStyle(.plain)
+        }
     }
 }
 

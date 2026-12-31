@@ -5,32 +5,35 @@ struct DoseCard: View {
     @EnvironmentObject private var model: AppModel
     @State private var units = 4
     @State private var touched = false
-    @State private var earlier = 0
+    @State private var when = DoseWhen.ago(0)
+    @State private var editing: Dose?
     @State private var repeated: Dose?
     @State private var glow = false
     let now: Date
 
     var body: some View {
         let active = model.activeDoses(at: now)
-        HStack(spacing: 16) {
-            DoseDial(units: Binding(get: { units }, set: { units = $0; touched = true }))
-                .frame(width: 124, height: 150)
-            VStack(alignment: .leading, spacing: 10) {
-                if let done = model.justLogged {
-                    logged(done)
-                } else {
-                    context(active)
-                    Button { save() } label: {
-                        Text("سجّل \(Say.units(units))")
-                            .font(Theme.sans(20, .bold, relativeTo: .title3))
-                            .frame(maxWidth: .infinity, minHeight: 56)
-                            .contentTransition(.numericText(value: Double(units)))
+        VStack(spacing: 8) {
+            HStack(spacing: 16) {
+                DoseDial(units: Binding(get: { units }, set: { units = $0; touched = true }))
+                    .frame(width: 124, height: 150)
+                VStack(alignment: .leading, spacing: 14) {
+                    if let done = model.justLogged {
+                        logged(done)
+                    } else {
+                        context(active)
+                        Button { save() } label: {
+                            Text("سجّل \(Say.units(units))")
+                                .font(Theme.sans(20, .bold, relativeTo: .title3))
+                                .frame(maxWidth: .infinity, minHeight: 60)
+                                .contentTransition(.numericText(value: Double(units)))
+                        }
+                        .buttonStyle(Solid(color: Theme.dose))
                     }
-                    .buttonStyle(Solid(color: Theme.dose))
-                    timeMenu
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if model.justLogged == nil { DoseTimeRow(when: $when) }
         }
         .padding(14)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -44,6 +47,7 @@ struct DoseCard: View {
         }
         .onChange(of: model.justLogged) { _, new in if new == nil { touched = false; units = model.usualUnits() } }
         .onChange(of: Int(now.timeIntervalSince1970 / 900)) { if !touched { units = model.usualUnits(at: now) } }
+        .sheet(item: $editing) { DoseEditor(dose: $0) }
         .confirmationDialog("سجّلت \(Say.units(units)) \(repeated.map { Say.ago($0.date, now: Date()) } ?? "")", isPresented: Binding(get: { repeated != nil }, set: { if !$0 { repeated = nil } }), titleVisibility: .visible) {
             Button("سجّل جرعة ثانية") { commit() }
             Button("لا، هي نفسها", role: .cancel) {}
@@ -82,34 +86,17 @@ struct DoseCard: View {
         }
     }
 
-    private var timeMenu: some View {
-        Menu {
-            ForEach([0, 5, 10, 15, 20, 30, 45, 60], id: \.self) { m in
-                Button(m == 0 ? "الآن" : "قبل " + Say.duration(minutes: m)) { earlier = m }
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "clock")
-                Text(earlier == 0 ? "أخذتها الآن" : "أخذتها قبل \(Say.duration(minutes: earlier))")
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
-            }
-            .font(Theme.sans(14, .medium, relativeTo: .subheadline))
-            .foregroundStyle(Theme.soft)
-            .frame(minHeight: 34)
-            .contentShape(Rectangle())
-        }
-    }
-
     private func logged(_ dose: Dose) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Label { Text("سُجّلت \(Say.units(dose.units, subject: true))").font(Theme.sans(20, .bold, relativeTo: .title3)) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.land) }
                 .foregroundStyle(Theme.ink)
-            Text("سأنبهك الساعة \(Say.clock(dose.date.addingTimeInterval(Double(model.settings.rules.doseMinutes - model.settings.rules.doseLeadMinutes) * 60))) قبل أن تنتهي.")
+            Text("الساعة \(Say.clock(dose.date))، وسأنبهك \(Say.clock(dose.date.addingTimeInterval(Double(model.settings.rules.doseMinutes - model.settings.rules.doseLeadMinutes) * 60))) قبل أن تنتهي.")
                 .font(Theme.sans(14, relativeTo: .subheadline))
                 .foregroundStyle(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
-            Button { model.remove(dose.id) } label: {
-                Label("تراجع", systemImage: "arrow.uturn.backward").font(Theme.sans(16, .medium)).frame(maxWidth: .infinity, minHeight: 44)
+            HStack(spacing: 8) {
+                Button { editing = dose } label: { Text("عدّلها").font(Theme.sans(16, .medium)).frame(maxWidth: .infinity, minHeight: 44) }
+                Button { model.remove(dose.id) } label: { Text("احذفها").font(Theme.sans(16, .medium)).foregroundStyle(Theme.low).frame(maxWidth: .infinity, minHeight: 44) }
             }
             .buttonStyle(Outline())
         }
@@ -120,13 +107,13 @@ struct DoseCard: View {
     }
 
     private func save() {
-        if let same = model.looksRepeated(units) { repeated = same } else { commit() }
+        if let same = model.looksRepeated(units, at: when.date(now: Date())) { repeated = same } else { commit() }
     }
 
     private func commit() {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        model.log(units: units, at: Date().addingTimeInterval(-Double(earlier) * 60))
-        earlier = 0
+        model.log(units: units, at: when.date(now: Date()))
+        when = .ago(0)
         touched = false
     }
 }
