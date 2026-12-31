@@ -12,6 +12,10 @@ struct AppSettings: Codable, Equatable {
     var lockScreenCard = true
     /// Shares with Apple Health: glucose and steps in, doses and carbohydrate out.
     var health = false
+    /// Keeps a copy on the person's own server, for Claude to read through the connector.
+    var cloud = false
+    /// Claude looks along by himself after a meal, a fast change and in the morning.
+    var follows = true
     var dailyReview = true
     var finishedSetup = false
     var monthlySpend: [String: Double] = [:]
@@ -85,6 +89,7 @@ final class AppModel: ObservableObject {
     private var nights: NightCheck.Record?
     private let live: Bool
     private(set) lazy var coach = Coach(model: self)
+    private(set) lazy var cloud = CloudLink(model: self)
 
     private static let window: TimeInterval = 26 * 3600
     private enum Key { static let engine = "engine", personal = "personal", night = "night" }
@@ -143,6 +148,14 @@ final class AppModel: ObservableObject {
         return doses.filter { $0.date <= now.addingTimeInterval(60) && now < $0.date.addingTimeInterval(span) }
     }
 
+    private var listed = ""
+    /// Doses and meals as they stand, so that only a real change wakes the server.
+    private func changedSinceSync() -> Bool {
+        let now = doses.map { "\($0.id)\($0.units)\($0.date.timeIntervalSince1970)" }.joined() + meals.suffix(40).map { "\($0.id)\($0.carbs)\($0.date.timeIntervalSince1970)\($0.name)" }.joined()
+        defer { listed = now }
+        return !listed.isEmpty && listed != now
+    }
+
     private func reload() {
         let from = Date().addingTimeInterval(-Self.window)
         attempt("load") {
@@ -151,6 +164,7 @@ final class AppModel: ObservableObject {
             let now = Date()
             meals = try database.meals(from: now.addingTimeInterval(-92 * 86400))
             for span in Span.allCases { balance[span] = try database.stats(from: span.start(now), to: now) }
+            if live { DispatchQueue.main.async { [weak self] in self?.cloud.touch(changed: self?.changedSinceSync() ?? false) } }
             tally = DoseTally.make(doses: try database.doses(from: now.addingTimeInterval(-92 * 86400)), now: now)
         }
     }
@@ -170,6 +184,7 @@ final class AppModel: ObservableObject {
         refreshAlmanac()
         if isLive, personalIsOld(48) { learn() }
         if isLive { coach.reviewIfDue() }
+        if live { cloud.touch() }
     }
 
     private func judge(after known: Date) {
@@ -220,6 +235,7 @@ final class AppModel: ObservableObject {
         }
         guard live else { return }
         notifier.send(alert)
+        if [.risingNoDose, .risingFast, .fallingFast, .lowEarly, .highStuck, .nightRisk].contains(alert.kind) { cloud.watch("\(alert.title). \(alert.body)") }
         if [.urgentLow, .low, .lowSoon].contains(alert.kind), settings.loud.rings(at: Date()) { LoudAlarm.ring(alert.title) }
     }
 
@@ -305,6 +321,7 @@ final class AppModel: ObservableObject {
         analyse()
         syncHealth()
         coach.reviewIfDue()
+        if live { cloud.touch(changed: true) }
     }
 
     func findNewSensor() { link.findNewSensor() }
@@ -491,6 +508,7 @@ final class AppModel: ObservableObject {
         } else { reload() }
         if live, later > 0 { notifier.scheduleLater(m, latest: latest, lowAhead: lowIsAhead) }
         analyse()
+        if live { cloud.watch("سجّلت وجبة: \(m.name)، \(m.carbs) غ" + (units > 0 ? "، ومعها \(Say.units(units))." : ".")) }
         return m.id
     }
 

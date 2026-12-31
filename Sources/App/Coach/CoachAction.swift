@@ -9,6 +9,10 @@ enum CoachAction: Equatable {
     case deleteDose(String)
     case logMeal(name: String, carbs: Int, fat: Int, protein: Int, minutesAgo: Int)
     case set(Setting, Double)
+    case changeDose(String, units: Int?, minutesAgo: Int?)
+    case changeMeal(String, name: String?, carbs: Int?, minutesAgo: Int?)
+    case deleteMeal(String)
+    case logSugar(grams: Int, minutesAgo: Int)
     case camera
 
     enum Setting: String, CaseIterable {
@@ -16,6 +20,7 @@ enum CoachAction: Equatable {
         case drop = "mgdl_per_unit", target, mostUnits = "most_units_per_meal", nowShare = "fatty_meal_percent_now", laterAfter = "fatty_meal_rest_after_minutes"
         case doseMinutes = "dose_works_minutes", doseLead = "dose_end_notice_minutes", high = "high_from_mgdl"
         case warnsOnRise = "warn_on_rise", warnsOnFall = "warn_on_fall", warnsOnHigh = "warn_when_high_for_an_hour", nightCheck = "bedtime_check", dailyReview = "daily_review", lockCard = "lock_screen_card"
+        case bedtime = "bedtime_minutes_after_midnight", caution = "low_warning_caution", loud = "loud_low_alarm", warnsBeforeLow = "warn_before_low"
 
         var bounds: ClosedRange<Double> {
             switch self {
@@ -29,6 +34,8 @@ enum CoachAction: Equatable {
             case .doseMinutes: return 120...300
             case .doseLead: return 5...30
             case .high: return 160...250
+            case .bedtime: return 0...1439
+            case .caution, .loud: return 0...2
             default: return 0...1
             }
         }
@@ -54,6 +61,10 @@ enum CoachAction: Equatable {
             case .nightCheck: return "فحص قبل النوم"
             case .dailyReview: return "المراجعة اليومية"
             case .lockCard: return "بطاقة شاشة القفل"
+            case .bedtime: return "وقت النوم"
+            case .caution: return "تنبيه ما قبل الهبوط"
+            case .loud: return "المنبه الذي يتجاوز الصامت"
+            case .warnsBeforeLow: return "التنبيه قبل الهبوط"
             }
         }
 
@@ -63,6 +74,9 @@ enum CoachAction: Equatable {
             case .drop, .target, .high: return Say.decimal(v)
             case .mostUnits: return Say.units(Int(v))
             case .nowShare: return "\(Int(v))%"
+            case .bedtime: return Say.clock(minute: Self.bed(v))
+            case .caution: return Self.careful[Int(v)].label
+            case .loud: return Self.louds[Int(v)].label
             case .laterAfter, .doseMinutes, .doseLead: return Say.duration(minutes: Int(v))
             default: return v >= 0.5 ? "تشغيل" : "إيقاف"
             }
@@ -90,7 +104,18 @@ enum CoachAction: Equatable {
             case .nightCheck: s.rules.nightCheck = on
             case .dailyReview: s.dailyReview = on
             case .lockCard: s.lockScreenCard = on
+            case .bedtime: s.rules.bedtime = Self.bed(v)
+            case .caution: s.caution = Self.careful[Int(v)]
+            case .loud: s.loud = Self.louds[Int(v)]
+            case .warnsBeforeLow: s.rules.warnsBeforeLow = on
             }
+        }
+
+        private static let careful: [Trainer.Caution] = [.calm, .balanced, .careful], louds: [LoudAlarm.Mode] = [.off, .night, .always]
+        /// The night check was tested from nine in the evening to four in the morning, on the half hour.
+        private static func bed(_ v: Double) -> Int {
+            let m = Int((v / 30).rounded()) * 30 % 1440
+            return m <= 240 || m >= 1260 ? m : m < 750 ? 240 : 1260
         }
     }
 
@@ -101,12 +126,22 @@ enum CoachAction: Equatable {
         func number(_ k: String, _ r: ClosedRange<Double>) -> Double? { (d[k] as? NSNumber)?.doubleValue.nilUnless(in: r) }
         func whole(_ k: String, _ r: ClosedRange<Double>) -> Int? { number(k, r).map { Int($0.rounded()) } }
         let ago = whole("minutes_ago", 0...1440) ?? 0
+        func id() -> String? { text("id").flatMap { $0.count >= 6 ? $0 : nil } }
         switch name {
         case "remember": guard let t = text("text"), !t.isEmpty else { return nil }; self = .remember(String(t.prefix(300)))
         case "forget": guard let n = whole("number", 1...500) else { return nil }; self = .forget(n)
         case "remind": guard let t = text("text"), !t.isEmpty, let m = whole("in_minutes", 1...1440) else { return nil }; self = .remind(String(t.prefix(200)), minutes: m)
         case "log_dose": guard let u = whole("units", 1...40) else { return nil }; self = .logDose(units: u, minutesAgo: ago)
-        case "delete_dose": guard let i = text("id"), !i.isEmpty else { return nil }; self = .deleteDose(i)
+        case "delete_dose": guard let i = id() else { return nil }; self = .deleteDose(i)
+        case "change_dose":
+            guard let i = id(), d["units"] != nil || d["minutes_ago"] != nil else { return nil }
+            if d["units"] != nil, whole("units", 1...40) == nil { return nil }
+            self = .changeDose(i, units: whole("units", 1...40), minutesAgo: whole("minutes_ago", 0...1440))
+        case "change_meal":
+            guard let i = id(), d.count > 1 else { return nil }
+            self = .changeMeal(i, name: text("name").map { String($0.prefix(60)) }, carbs: whole("carbs", 0...300), minutesAgo: whole("minutes_ago", 0...1440))
+        case "delete_meal": guard let i = id() else { return nil }; self = .deleteMeal(i)
+        case "log_sugar": self = .logSugar(grams: whole("grams", 1...60) ?? Meal.fastGrams, minutesAgo: ago)
         case "log_meal":
             guard let n = text("name"), !n.isEmpty, let c = whole("carbs", 0...300) else { return nil }
             self = .logMeal(name: String(n.prefix(60)), carbs: c, fat: whole("fat", 0...200) ?? 0, protein: whole("protein", 0...200) ?? 0, minutesAgo: ago)
@@ -130,6 +165,10 @@ enum CoachAction: Equatable {
         case .remind(let t, let m): return "أذكّرك بعد \(Say.duration(minutes: m)): \(t)"
         case .logDose(let u, let m): return "تسجيل \(Say.units(u))" + (m > 0 ? " قبل \(Say.duration(minutes: m))" : " الآن")
         case .deleteDose: return "حذف الجرعة"
+        case .changeDose(_, let u, let m): return "تعديل الجرعة إلى " + [u.map { Say.units($0) }, m.map { "قبل \(Say.duration(minutes: $0))" }].compactMap { $0 }.joined(separator: "، ")
+        case .changeMeal(_, let n, let c, let m): return "تعديل الوجبة إلى " + [n, c.map { "\($0) غ كارب" }, m.map { "قبل \(Say.duration(minutes: $0))" }].compactMap { $0 }.joined(separator: "، ")
+        case .deleteMeal: return "حذف الوجبة"
+        case .logSugar(let g, let m): return "تسجيل \(g) غ كارب سريع" + (m > 0 ? " قبل \(Say.duration(minutes: m))" : "")
         case .logMeal(let n, let c, _, _, _): return "تسجيل وجبة \(n)، \(c) غ كارب"
         case .set(let s, let v): return "\(s.label): \(s.say(v))"
         case .camera: return "فتح الكاميرا"
@@ -147,8 +186,12 @@ enum CoachAction: Equatable {
             tool("remind", "A notification after some minutes.", ["text": text, "in_minutes": number], ["text", "in_minutes"]),
             tool("log_dose", "Prepare logging a rapid dose he says he took. He confirms with a touch.", ["units": number, "minutes_ago": number], ["units"]),
             tool("delete_dose", "Prepare deleting a logged dose by its id in <data>. He confirms with a touch.", ["id": text], ["id"]),
+            tool("change_dose", "Prepare correcting a logged dose by its id: its units, its time, or both. He confirms with a touch.", ["id": text, "units": number, "minutes_ago": number], ["id"]),
+            tool("change_meal", "Prepare correcting a meal by its id. He confirms with a touch.", ["id": text, "name": text, "carbs": number, "minutes_ago": number], ["id"]),
+            tool("delete_meal", "Prepare deleting a meal by its id. He confirms with a touch.", ["id": text], ["id"]),
+            tool("log_sugar", "Prepare logging fast sugar taken against a low; 15 g unless he says otherwise.", ["grams": number, "minutes_ago": number], []),
             tool("log_meal", "Prepare logging a meal he describes, with your estimate in grams. He confirms with a touch.", ["name": text, "carbs": number, "fat": number, "protein": number, "minutes_ago": number], ["name", "carbs"]),
-            tool("change_setting", "Prepare a change to one setting. He confirms with a touch. Switches take 1 or 0; a ratio is grams of carbohydrate per unit.", ["setting": ["type": "string", "enum": Setting.allCases.map(\.rawValue)] as [String: Any], "value": number], ["setting", "value"]),
+            tool("change_setting", "Prepare a change to one setting. He confirms with a touch. Switches take 1 or 0; a ratio is grams of carbohydrate per unit; caution is 0 calm, 1 balanced, 2 careful; the loud alarm 0 off, 1 night, 2 always.", ["setting": ["type": "string", "enum": Setting.allCases.map(\.rawValue)] as [String: Any], "value": number], ["setting", "value"]),
             tool("open_camera", "Open the small camera to photograph a meal.", [:], [])
         ]
     }()

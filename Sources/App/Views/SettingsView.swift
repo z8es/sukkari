@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var export: URL?
     @State private var key = ""
+    @State private var showsLink = false
     @State private var notificationsOn = true
     @State private var alarmOn = true
 
@@ -36,6 +37,7 @@ struct SettingsView: View {
         .fileImporter(isPresented: $picksFile, allowedContentTypes: [.commaSeparatedText, .plainText]) { readFile($0) }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("حسناً") {} }
         .task { await check() }
+        .sheet(isPresented: $showsLink) { LinkView(link: model.cloud) }
     }
 
     private func check() async {
@@ -98,6 +100,10 @@ struct SettingsView: View {
 
     private var claude: some View {
         Section {
+            if CloudLink.isAvailable {
+                Button { showsLink = true } label: { LabeledContent("على اشتراكي", value: model.cloud.canWake ? "مربوط" : model.settings.cloud ? "ناقص خطوة" : "غير مربوط") }.foregroundStyle(Theme.ink)
+                if model.cloud.canWake { Toggle("يتابع سكري من نفسه", isOn: $model.settings.follows) }
+            }
             if model.coach.hasKey {
                 LabeledContent("المفتاح", value: "محفوظ")
                 LabeledContent("تكلفة هذا الشهر", value: String(format: "%.2f دولار", model.coach.spentThisMonth))

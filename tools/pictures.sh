@@ -39,6 +39,7 @@ shoot "$ID" meal -meal
 shoot "$ID" camera -camera
 shoot "$ID" plates -plates
 shoot "$ID" coach -coach
+shoot "$ID" cloud -coach -cloud
 shoot "$ID" chat -chat
 shoot "$ID" setup -setup
 shoot "$ID" settings -settings

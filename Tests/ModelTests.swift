@@ -206,4 +206,26 @@ final class ModelTests: XCTestCase {
         XCTAssertTrue(m.meals.isEmpty)
         XCTAssertNil(m.justTaken)
     }
+
+    func testWhatClaudeMayAskFor() {
+        func a(_ n: String, _ j: String) -> CoachAction? { CoachAction(name: n, json: j) }
+        XCTAssertEqual(a("log_dose", #"{"units":6,"minutes_ago":10}"#), .logDose(units: 6, minutesAgo: 10))
+        XCTAssertNil(a("log_dose", #"{"units":60}"#))
+        XCTAssertNil(a("change_dose", #"{"id":"ABCDEF12","units":90}"#), "out of bounds is not half done")
+        XCTAssertEqual(a("change_dose", #"{"id":"ABCDEF12","minutes_ago":5}"#), .changeDose("ABCDEF12", units: nil, minutesAgo: 5))
+        XCTAssertNil(a("delete_dose", #"{"id":"A"}"#), "too short to name one dose")
+        XCTAssertEqual(a("log_sugar", "{}"), .logSugar(grams: 15, minutesAgo: 0))
+        XCTAssertNil(a("change_setting", #"{"setting":"low","value":40}"#), "the alarm at 70 is not a setting")
+        for s in CoachAction.Setting.allCases {
+            for v in [s.bounds.lowerBound, s.bounds.upperBound] { var x = AppSettings(); s.put(v, in: &x); XCTAssertFalse(s.say(v).isEmpty) }
+        }
+        var s = AppSettings()
+        CoachAction.Setting.bedtime.put(12 * 60, in: &s)
+        XCTAssertTrue(BedtimePicker.choices.contains(s.rules.bedtime))
+        XCTAssertTrue([CoachAction.logDose(units: 1, minutesAgo: 0), .deleteMeal("x"), .logSugar(grams: 15, minutesAgo: 0), .set(.ratio, 9)].allSatisfy(\.waits))
+        XCTAssertTrue(CloudLink.isTask("https://api.anthropic.com/v1/claude_code/routines/trig_01ABCDEFG/fire"))
+        XCTAssertFalse(CloudLink.isTask("https://api.anthropic.com.evil.example/v1/claude_code/routines/trig_01ABCDEFG/fire"))
+        XCTAssertNotEqual(CloudLink.sign([["kind": "dose", "items": [["id": "1"]]]]), CloudLink.sign([["kind": "dose", "items": [["id": "2"]]]]))
+        XCTAssertEqual(CloudLink.sign([["kind": "dose", "from": 1, "items": []]]), CloudLink.sign([["kind": "dose", "from": 2, "items": []]]))
+    }
 }

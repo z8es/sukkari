@@ -6,12 +6,13 @@ struct CoachView: View {
     @State private var question = ""
     @State private var key = ""
     @FocusState private var typing: Bool
+    @State private var showsLink = false
 
     private static let starters = ["كيف كانت ليلتي؟", "ما سبب آخر ارتفاع؟", "حلّل أسبوعي", "هل معاملي مضبوط؟"]
 
     var body: some View {
         NavigationStack {
-            Group { if coach.hasKey { talk } else { connect } }
+            Group { if coach.canAsk { talk } else { connect } }
                 .background(Theme.paper.ignoresSafeArea())
                 .toolbar {
                     ToolbarItem(placement: .principal) { Text("Claude").font(Theme.sans(18, .bold)).foregroundStyle(Theme.ink) }
@@ -22,6 +23,17 @@ struct CoachView: View {
                 .toolbarBackground(Theme.paper, for: .navigationBar)
                 .navigationBarTitleDisplayMode(.inline)
         }
+        .sheet(isPresented: $showsLink) { LinkView(link: model.cloud) }
+        #if DEBUG
+        .task { if Demo.has("cloud") { model.cloud.pretend(); showsLink = true } }
+        #endif
+    }
+
+    private var showsWay: Bool {
+        #if DEBUG
+        if Demo.has("demo") { return true }
+        #endif
+        return CloudLink.isAvailable
     }
 
     // MARK: First time
@@ -31,6 +43,10 @@ struct CoachView: View {
             VStack(alignment: .leading, spacing: 18) {
                 Title("اربط Claude ببياناتك")
                 Text("يقرأ قراءاتك وجرعاتك، ويجيب عن أسئلتك، ويكتب لك مراجعة قصيرة كل صباح.").font(Theme.sans(17)).foregroundStyle(Theme.soft)
+                if showsWay {
+                    Button { showsLink = true } label: { Text("على اشتراكي في Claude").font(Theme.sans(18, .bold)).frame(maxWidth: .infinity, minHeight: 56) }.buttonStyle(Solid(color: Theme.dose))
+                    Text("أو بمفتاح API، والرد معه أسرع:").font(Theme.sans(16, .bold)).foregroundStyle(Theme.ink).padding(.top, 8)
+                }
                 VStack(alignment: .leading, spacing: 12) {
                     step(1, "من claude.ai افتح Settings ثم Billing، وتحت API credits اختر Link organization. خطة Max تعطيك 100 دولار كل شهر.")
                     step(2, "من platform.claude.com افتح API keys وأنشئ مفتاحاً.")
@@ -73,13 +89,14 @@ struct CoachView: View {
                             .padding(.top, 24)
                         }
                         ForEach(coach.lines) { line($0.text, fromUser: $0.fromUser, date: $0.date) }
+                        if coach.isWaiting { HStack(spacing: 10) { ProgressView(); Text("وصلت Claude. الرد يأخذ نحو دقيقة، ويصلك إشعار به.").font(Theme.sans(16)).foregroundStyle(Theme.soft) } }
                         if coach.isBusy {
                             if coach.writing.isEmpty { HStack(spacing: 10) { ProgressView(); Text("يقرأ بياناتك").font(Theme.sans(16)).foregroundStyle(Theme.soft) } } else { line(coach.writing, fromUser: false, date: nil) }
                         }
-                        ForEach(coach.asks.indices, id: \.self) { i in
-                            let a = coach.asks[i]
+                        ForEach(coach.asks) { a in
                             VStack(alignment: .leading, spacing: 10) {
-                                Text(a.words).font(Theme.sans(17, .bold)).foregroundStyle(Theme.ink)
+                                Text(a.action.words).font(Theme.sans(17, .bold)).foregroundStyle(Theme.ink)
+                                if let why = a.why { Text(why).font(Theme.sans(15)).foregroundStyle(Theme.soft) }
                                 HStack(spacing: 10) {
                                     Button { coach.accept(a) } label: { Text("نفّذ").font(Theme.sans(17, .bold)).frame(maxWidth: .infinity, minHeight: 48) }.buttonStyle(Solid(color: Theme.dose))
                                     Button { coach.refuse(a) } label: { Text("لا").font(Theme.sans(17, .medium)).frame(width: 84, height: 48) }.buttonStyle(Outline())

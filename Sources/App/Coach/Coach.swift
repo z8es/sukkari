@@ -10,7 +10,14 @@ final class Coach: ObservableObject {
     @Published private(set) var problem: String?
     @Published private(set) var hasKey: Bool
     /// Waiting for a touch.
-    @Published private(set) var asks: [CoachAction] = []
+    @Published private(set) var asks: [Ask] = []
+    /// Sent over the link, with the answer still to come.
+    @Published private(set) var isWaiting = false
+
+    /// A wish with its reason. `from` is its number on the server when it came over the link.
+    struct Ask: Identifiable, Equatable { var id = UUID(); var action: CoachAction; var why: String?; var from: String? }
+    /// Either way of reaching Claude will do.
+    var canAsk: Bool { hasKey || model.cloud.canWake }
 
     static let keyName = "claude"
     private unowned let model: AppModel
@@ -44,6 +51,17 @@ final class Coach: ObservableObject {
     func ask(_ question: String) {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !isBusy else { return }
+        if model.cloud.canWake {
+            add(q, fromUser: true)
+            problem = nil
+            isWaiting = true
+            Task { @MainActor in
+                do { try await model.cloud.ask(q) } catch { isWaiting = false; problem = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription; return }
+                try? await Task.sleep(for: .seconds(8 * 60))
+                if isWaiting { isWaiting = false; problem = CloudLink.Failure.slow.errorDescription }
+            }
+            return
+        }
         guard let key = Keychain.read(Self.keyName) else { hasKey = false; return }
         asks = []
         add(q, fromUser: true)
@@ -53,7 +71,25 @@ final class Coach: ObservableObject {
         run(key, talk, notify: false)
     }
 
-    func stop() { job?.cancel() }
+    func stop() { job?.cancel(); isWaiting = false; model.cloud.stopWaiting() }
+
+    /// Something Claude wrote over the link.
+    @MainActor func hear(_ text: String, title: String?, at date: Date) {
+        isWaiting = false
+        problem = nil
+        add(title.map { $0 + "\n" + text } ?? text, fromUser: false)
+        if UIApplication.shared.applicationState != .active || model.tab != .coach { model.notifier.note(title: title ?? "رسالة من Claude", body: String(text.prefix(220))) }
+    }
+
+    /// Something Claude asked for over the link: small things happen, the rest waits for a touch.
+    @MainActor func want(_ a: CoachAction, why: String?, from id: String) {
+        guard !asks.contains(where: { $0.from == id }), !settled.contains(id) else { return }
+        if a.waits {
+            asks.append(Ask(action: a, why: why, from: id))
+            if UIApplication.shared.applicationState != .active || model.tab != .coach { model.notifier.note(title: "Claude ينتظر موافقتك", body: a.words) }
+        } else { settled.insert(id); model.cloud.report(id, perform(a) ? "done" : "failed") }
+    }
+    private var settled = Set<String>()
 
     func clear() {
         stop()
@@ -65,34 +101,67 @@ final class Coach: ObservableObject {
 
     // MARK: Doing things
 
-    func accept(_ a: CoachAction) { asks.removeAll { $0 == a }; perform(a) }
-    func refuse(_ a: CoachAction) { asks.removeAll { $0 == a } }
+    func accept(_ a: Ask) {
+        asks.removeAll { $0.id == a.id }
+        let ok = perform(a.action)
+        if let id = a.from { settled.insert(id); model.cloud.report(id, ok ? "done" : "failed") }
+    }
 
-    private func perform(_ a: CoachAction) {
+    func refuse(_ a: Ask) {
+        asks.removeAll { $0.id == a.id }
+        if let id = a.from { settled.insert(id); model.cloud.report(id, "refused") }
+    }
+
+    @discardableResult
+    private func perform(_ a: CoachAction) -> Bool {
+        func missing(_ what: String) -> Bool { add("ما لقيت \(what).", fromUser: false); return false }
+        func dose(_ id: String) -> Dose? { ((try? model.database.doses(from: Date().addingTimeInterval(-90 * 86400))) ?? []).first { $0.id.uuidString.lowercased().hasPrefix(id.lowercased()) } }
+        func meal(_ id: String) -> Meal? { model.meals.first { $0.id.uuidString.lowercased().hasPrefix(id.lowercased()) } }
         func at(_ minutes: Int) -> Date { Date().addingTimeInterval(-Double(minutes) * 60) }
         switch a {
         case .remember(let t): try? model.database.save(Database.Note(id: UUID().uuidString, date: Date(), text: t))
         case .forget(let n):
-            guard let notes = try? model.database.notes(), notes.indices.contains(n - 1) else { return }
+            guard let notes = try? model.database.notes(), notes.indices.contains(n - 1) else { return missing("الملاحظة") }
             try? model.database.delete(note: notes[n - 1].id)
         case .remind(let t, let m): model.notifier.remind(t, minutes: m)
         case .logDose(let u, let m): model.log(units: u, at: at(m))
         case .deleteDose(let id):
-            guard let d = model.doses.first(where: { $0.id.uuidString.lowercased().hasPrefix(id.lowercased()) }) else { add("ما لقيت الجرعة.", fromUser: false); return }
+            guard let d = dose(id) else { return missing("الجرعة") }
             model.remove(d.id)
+        case .changeDose(let id, let u, let m):
+            guard var d = dose(id) else { return missing("الجرعة") }
+            if let u { d.units = u }
+            if let m { d.date = at(m) }
+            model.change(d)
+        case .changeMeal(let id, let n, let c, let m):
+            guard var x = meal(id) else { return missing("الوجبة") }
+            if let n, !n.isEmpty { x.name = n }
+            if let c { x.carbs = c }
+            if let m { x.date = at(m) }
+            model.change(x)
+        case .deleteMeal(let id):
+            guard let x = meal(id) else { return missing("الوجبة") }
+            model.delete(meal: x.id)
+        case .logSugar(let g, let m): model.keep(.sugar(g, at: at(m)))
         case .logMeal(let n, let c, let f, let p, let m): model.keep(Meal(date: at(m), name: n, carbs: c, guessed: c, fat: f, protein: p))
         case .set(let s, let v):
             var new = model.settings
             s.put(v, in: &new)
             model.settings = new
-        case .camera: model.openCamera(); return
+        case .camera: model.openCamera(); return true
         }
         add("✓ " + a.words, fromUser: false)
+        return true
     }
 
     /// Carbohydrate from a picture, words, or both. His own meals go along, so the estimate leans the way his corrections do.
     @MainActor func look(_ jpeg: Data?, words: String = "") async throws -> MealGuess {
-        guard let key = Keychain.read(Self.keyName) else { hasKey = false; throw ClaudeClient.Failure.badKey }
+        // The key answers in seconds, the link in a minute: the plate is hot.
+        guard let key = Keychain.read(Self.keyName) else {
+            if model.cloud.canWake { return try await model.cloud.meal(jpeg, words: words) }
+            hasKey = false
+            throw ClaudeClient.Failure.badKey
+        }
         let text = "الساعة الآن \(Say.clock(Date())).\n" + (words.isEmpty ? "قدّر هذه الوجبة." : "وصف الوجبة: " + words) + "\n\n<his_meals>\n" + CoachBrief.meals(model) + "\n</his_meals>"
         let out = try await ClaudeClient(key: key).ask(system: CoachBrief.food, text: text, jpeg: jpeg, schema: MealGuess.schema)
         spend(out.cost)
@@ -102,14 +171,19 @@ final class Coach: ObservableObject {
 
     /// Once a day after nine in the morning, when a key is set.
     func reviewIfDue(now: Date = Date()) {
-        guard model.settings.dailyReview, hasKey, !isBusy, Calendar.current.component(.hour, from: now) >= 9,
-              let key = Keychain.read(Self.keyName), model.recent.count > 100 else { return }
+        guard model.settings.dailyReview, canAsk, !isBusy, Calendar.current.component(.hour, from: now) >= 9, model.recent.count > 100 else { return }
         let today = Calendar.current.startOfDay(for: now)
         guard (defaults.object(forKey: Key.reviewed) as? Date ?? .distantPast) < today else { return }
         let tries = defaults.object(forKey: Key.tries) as? [Double] ?? [0, 0] // day, count
         let count = tries[0] == today.timeIntervalSince1970 ? tries[1] : 0
         guard count < 3 else { return }
         defaults.set([today.timeIntervalSince1970, count + 1], forKey: Key.tries)
+        if model.cloud.canWake {
+            defaults.set(today, forKey: Key.reviewed)
+            Task { @MainActor in try? await model.cloud.ask("اكتب مراجعة اليوم: ما حدث منذ صباح أمس وليلة البارحة، وأهم شيء واحد أنتبه له اليوم.", kind: "review") }
+            return
+        }
+        guard let key = Keychain.read(Self.keyName) else { return }
         run(key, [.init(role: .user, content: "اكتب مراجعة اليوم: ما حدث منذ صباح أمس وليلة البارحة، وأهم شيء واحد أنتبه له اليوم. ثلاث جمل قصيرة على الأكثر.")], notify: true)
     }
 
@@ -133,7 +207,7 @@ final class Coach: ObservableObject {
                 }
                 guard let self else { return }
                 let text = self.writing.trimmingCharacters(in: .whitespacesAndNewlines)
-                defer { for a in wanted { if a.waits { self.asks.append(a) } else { self.perform(a) } } }
+                defer { for a in wanted { if a.waits { self.asks.append(Ask(action: a)) } else { self.perform(a) } } }
                 if !text.isEmpty {
                     self.add(text, fromUser: false)
                     if notify {

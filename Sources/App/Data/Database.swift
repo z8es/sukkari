@@ -202,6 +202,8 @@ final class Database {
 
     func delete(meal id: UUID) throws { try run("DELETE FROM meals WHERE id = ?", [.text(id.uuidString)]) }
 
+    func labsAndAlerts(from: Date) throws -> (labs: [Lab], alerts: [SavedAlert]) { (try labs(), try alerts(from: from)) }
+
     func meals(from: Date) throws -> [Meal] {
         var out: [Meal] = []
         try run("SELECT id, t, name, carbs, guessed, fat, protein, dose, later, later_at, fast FROM meals WHERE t >= ? ORDER BY t", [.int(Self.stamp(from))]) { s in

@@ -63,7 +63,7 @@ struct MealCard: View {
         problem = nil
         lens.stop()
         // Without Claude the words still make a meal; its carbohydrate is then set by hand.
-        guard model.coach.hasKey else { byHandOnly(); return }
+        guard model.coach.canAsk else { byHandOnly(); return }
         ask(nil)
     }
 
@@ -95,7 +95,7 @@ struct MealCard: View {
         .onTapGesture { shoot() }
         .overlay { cameraWords }
         .overlay(alignment: .bottom) {
-            if image == nil, !isAsking, problem == nil, model.coach.hasKey {
+            if image == nil, !isAsking, problem == nil, model.coach.canAsk {
                 ZStack {
                     if lens.state == .ready {
                         Button { shoot() } label: { Circle().fill(.white).frame(width: 58, height: 58).overlay(Circle().stroke(.white, lineWidth: 3).padding(-6)).shadow(color: .black.opacity(0.25), radius: 6) }
@@ -129,9 +129,9 @@ struct MealCard: View {
             }
             .padding(18).background(Theme.card, in: RoundedRectangle(cornerRadius: 20)).padding(28)
         } else if isAsking {
-            HStack(spacing: 10) { ProgressView(); Text("أحسب الكارب").font(Theme.sans(17, .bold)).foregroundStyle(Theme.ink) }
+            HStack(spacing: 10) { ProgressView(); Text(model.coach.hasKey ? "أحسب الكارب" : "أحسب الكارب، نحو دقيقة").font(Theme.sans(17, .bold)).foregroundStyle(Theme.ink) }
                 .padding(.horizontal, 20).frame(height: 50).background(Theme.card.opacity(0.94), in: Capsule())
-        } else if !model.coach.hasKey {
+        } else if !model.coach.canAsk {
             VStack(spacing: 10) {
                 Text("التصوير يحتاج ربط Claude مرة واحدة.").font(Theme.sans(16, .medium)).foregroundStyle(Theme.ink)
                 Button("اربطه الآن") { close(); model.tab = .coach }.font(Theme.sans(17, .bold)).foregroundStyle(Theme.dose).frame(minHeight: 44)
@@ -144,7 +144,7 @@ struct MealCard: View {
     }
 
     private func shoot() {
-        guard image == nil, !isAsking, model.coach.hasKey else { return }
+        guard image == nil, !isAsking, model.coach.canAsk else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         lens.shoot { if let i = $0 { read(i) } else { problem = "ما طلعت الصورة." } }
     }

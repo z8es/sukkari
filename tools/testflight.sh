@@ -23,7 +23,7 @@ step() {
 }
 unpack() {
   python tools/private.py open /tmp/private && mkdir -p Shared/Fonts Private &&
-  cp /tmp/private/*.otf Shared/Fonts/ && cp /tmp/private/owner.txt Private/ &&
+  cp /tmp/private/*.otf Shared/Fonts/ && cp /tmp/private/owner.txt /tmp/private/link.json Private/ &&
   . /tmp/private/ids.env && export APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_ISSUER_ID
 }
 
