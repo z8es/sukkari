@@ -157,7 +157,7 @@ struct InsightsView: View {
             if r.day.count < 24 {
                 Text("يكتمل بعد أسبوع من القراءات.").font(Theme.sans(16)).foregroundStyle(Theme.soft)
             } else {
-                DayChart(bands: r.day).frame(height: 230)
+                DayChart(bands: r.day).frame(height: 246)
                 Text("الخط هو الوسط في آخر 30 يوماً. الشريط الغامق نصف أيامك، والفاتح 9 من كل 10.").font(Theme.sans(13, relativeTo: .caption)).foregroundStyle(Theme.soft)
             }
         }
@@ -217,7 +217,6 @@ struct DayChart: View {
         let points = bands + (bands.first.map { [DayBand(minute: 1440, p5: $0.p5, p25: $0.p25, p50: $0.p50, p75: $0.p75, p95: $0.p95)] } ?? [])
         let top = min(400, max(220, (bands.map(\.p95).max() ?? 0) + 15))
         Chart {
-            RectangleMark(yStart: .value("", 70.0), yEnd: .value("", 180.0)).foregroundStyle(Theme.land.opacity(0.08))
             ForEach(points) { b in
                 AreaMark(x: .value("الساعة", b.minute), yStart: .value("", max(40, b.p5)), yEnd: .value("", min(top, b.p95)), series: .value("s", "wide")).foregroundStyle(Theme.dose.opacity(0.13)).interpolationMethod(.monotone)
             }
@@ -227,7 +226,6 @@ struct DayChart: View {
             ForEach(points) { b in
                 LineMark(x: .value("الساعة", b.minute), y: .value("الوسط", b.p50), series: .value("s", "middle")).foregroundStyle(Theme.ink).lineStyle(.init(lineWidth: 2.4)).interpolationMethod(.monotone)
             }
-            RuleMark(y: .value("", 70.0)).lineStyle(.init(lineWidth: 1.2, dash: [5, 4])).foregroundStyle(Theme.low.opacity(0.75))
             if let at, let b = bands.min(by: { abs($0.minute - at) < abs($1.minute - at) }) {
                 RuleMark(x: .value("", b.minute)).foregroundStyle(Theme.soft.opacity(0.5))
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
@@ -244,16 +242,38 @@ struct DayChart: View {
         .chartXScale(domain: 0...1440)
         .chartYScale(domain: 40...top)
         .chartXSelection(value: $at)
-        .chartXAxis {
-            AxisMarks(values: [0, 360, 720, 1080, 1440]) { v in
-                AxisGridLine().foregroundStyle(Theme.line)
-                AxisValueLabel(anchor: v.index == 0 ? .topLeading : v.index == 4 ? .topTrailing : .top) { Text(Say.clock(minute: v.as(Int.self) ?? 0)).font(Theme.sans(12, relativeTo: .caption2)).foregroundStyle(Theme.soft) }
+        .measured(Tick.minutes(1440, ChartHours.day.ruler) { Say.clock(minute: $0) })
+    }
+}
+
+extension View {
+    /// The app's own axes around one of the system's charts: the range behind it, its two numbers beside it, the ruler under it and
+    /// a thin line up from each number. The chart itself says where they belong.
+    func measured(_ ticks: [Tick]) -> some View {
+        chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .chartBackground { proxy in
+                GeometryReader { g in
+                    if let plot = proxy.plotFrame.map({ g[$0] }), let high = proxy.position(forY: 180.0), let low = proxy.position(forY: 70.0) {
+                        ZStack(alignment: .topLeading) {
+                            Limits(high: high, low: low, width: plot.width)
+                            Path { path in
+                                for t in ticks where t.size == .long {
+                                    let x = Ruler.sharp(t.at, plot.width)
+                                    path.move(to: CGPoint(x: x, y: 0))
+                                    path.addLine(to: CGPoint(x: x, y: plot.height))
+                                }
+                            }
+                            .stroke(Theme.ink.opacity(0.1), style: StrokeStyle(lineWidth: 1))
+                            Ruler(ticks: ticks, width: plot.width).offset(y: plot.height)
+                        }
+                        .offset(x: plot.minX, y: plot.minY)
+                    }
+                }
             }
-        }
-        .chartYAxis {
-            AxisMarks(position: .trailing, values: [70.0, 180.0]) { v in AxisValueLabel { Text("\(Int(v.as(Double.self) ?? 0))").font(Theme.sans(12, relativeTo: .caption2)).foregroundStyle(Theme.soft) } }
-        }
-        .environment(\.layoutDirection, .leftToRight)
+            .padding(.trailing, Limits.side)
+            .padding(.bottom, Ruler.height)
+            .environment(\.layoutDirection, .leftToRight)
     }
 }
 
@@ -283,20 +303,13 @@ struct AfterDose: View {
             } else {
                 let steps = self.steps(chosen)
                 Chart {
-                    RectangleMark(yStart: .value("", 70.0), yEnd: .value("", 180.0)).foregroundStyle(Theme.land.opacity(0.08))
                     ForEach(steps) { s in AreaMark(x: .value("دقيقة", s.id), yStart: .value("", s.low), yEnd: .value("", s.high)).foregroundStyle(Theme.dose.opacity(0.24)).interpolationMethod(.monotone) }
                     ForEach(steps) { s in LineMark(x: .value("دقيقة", s.id), y: .value("الوسط", s.mid)).foregroundStyle(Theme.ink).lineStyle(.init(lineWidth: 2.4)).interpolationMethod(.monotone) }
-                    RuleMark(y: .value("", 70.0)).lineStyle(.init(lineWidth: 1.2, dash: [5, 4])).foregroundStyle(Theme.low.opacity(0.75))
                 }
                 .chartXScale(domain: 0...240)
                 .chartYScale(domain: 40...max(210, (steps.map(\.high).max() ?? 0) + 15))
-                .chartXAxis { AxisMarks(values: [0, 60, 120, 180, 240]) { v in
-                    AxisGridLine().foregroundStyle(Theme.line)
-                    AxisValueLabel(anchor: v.index == 0 ? .topLeading : v.index == 4 ? .topTrailing : .top) { Text(["الجرعة", "ساعة", "ساعتان", "3 س", "4 س"][min(4, v.index)]).font(Theme.sans(12, relativeTo: .caption2)).foregroundStyle(Theme.soft) }
-                } }
-                .chartYAxis { AxisMarks(position: .trailing, values: [70.0, 180.0]) { v in AxisValueLabel { Text("\(Int(v.as(Double.self) ?? 0))").font(Theme.sans(12, relativeTo: .caption2)).foregroundStyle(Theme.soft) } } }
-                .environment(\.layoutDirection, .leftToRight)
-                .frame(height: 210)
+                .measured(Tick.minutes(240, .init(short: 10, middle: 30, long: 60)) { ["الجرعة", "ساعة", "ساعتان", "3 ساعات", "4 ساعات"][$0 / 60] })
+                .frame(height: 226)
                 Text("\(Say.doses(chosen.count)) من 4 وحدات أو أكثر. القمة في الوسط \(Int(quantile(chosen.map(\.peak), 0.5))) بعد \(Say.duration(minutes: Int(quantile(chosen.map { Double($0.minutesToPeak) }, 0.5))))، ونزل تحت 70 بعد \(Int((100 * Double(chosen.filter(\.wentLow).count) / Double(chosen.count)).rounded()))% منها.")
                     .font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }

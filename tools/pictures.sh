@@ -28,6 +28,7 @@ shoot "$ID" balance -scroll 1
 shoot "$ID" doses -scroll 2
 shoot "$ID" time -time
 shoot "$ID" day -day
+shoot "$ID" touched -touched
 shoot "$ID" falling -falling
 shoot "$ID" insights -insights
 WAIT=11 shoot "$ID" insights-2 -insights -scroll 2

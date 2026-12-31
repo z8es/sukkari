@@ -39,6 +39,19 @@ final class TouchTests: XCTestCase {
         XCTAssertEqual(wheel.frame.minY, top, accuracy: 1)
     }
 
+    /// A held finger reads the chart and leaves the page where it is; a swipe that begins on the chart moves the page.
+    func testTheChartUnderAFinger() {
+        XCTAssertTrue(wheel.waitForExistence(timeout: 240))
+        let chart = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "منحنى السكر")).firstMatch
+        XCTAssertTrue(chart.exists)
+        let top = wheel.frame.minY, from = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        from.press(forDuration: 0.6, thenDragTo: from.withOffset(CGVector(dx: 90, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertEqual(wheel.frame.minY, top, accuracy: 1)
+        from.press(forDuration: 0.02, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -160)))
+        sleep(2)
+        XCTAssertLessThan(wheel.frame.minY, top - 60, "a swipe on the chart moves the page")
+    }
+
     func testLoggingFiveMinutesAgoThenDeleting() {
         XCTAssertTrue(wheel.waitForExistence(timeout: 240))
         button("قبل 5 د").tap()

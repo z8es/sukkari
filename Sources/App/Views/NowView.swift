@@ -15,7 +15,7 @@ struct NowView: View {
                     VStack(spacing: 16) {
                         // Ticks on its own, so the age and the stale check stay right with no new reading.
                         TimelineView(.periodic(from: .now, by: 5)) { context in
-                            minute(context.date, tight: tight, chart: min(330, max(200, space.size.height - (tight ? 462 : 486)))) {
+                            minute(context.date, tight: tight, chart: min(340, max(tight ? 220 : 250, space.size.height - (tight ? 462 : 486)))) {
                                 withAnimation(.snappy) { scroll.scrollTo(1, anchor: .top) }
                             }
                         }

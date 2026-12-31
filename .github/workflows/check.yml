@@ -8,7 +8,7 @@ on:
 permissions: { contents: write }
 jobs:
   look:
-    strategy: { fail-fast: false, matrix: { part: [phone, tests, widgets, screens, touch] } }
+    strategy: { fail-fast: false, matrix: { part: [touch, screens, phone, tests, widgets] } }
     name: ${{ matrix.part }}
     runs-on: xcode-27
     timeout-minutes: 90
