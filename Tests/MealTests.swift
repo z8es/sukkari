@@ -146,7 +146,7 @@ final class MealTests: XCTestCase {
     func testWalkingIsWeighed() {
         let walks = (0..<8).map { noon.addingTimeInterval(-Double($0) * 86400) }, sits = walks.map { $0.addingTimeInterval(6 * 3600) }
         func outcome(_ d: Date, _ rise: Double) -> DoseOutcome { DoseOutcome(dose: Dose(date: d, units: 6), start: 110, peak: 110 + rise, minutesToPeak: 60, end: 120, wentLow: false, overlapped: false, late: false, time: .midday, curve: []) }
-        let a = Activity(hours: walks.reversed().flatMap { [Activity.Hour(start: $0, steps: 2400), .init(start: $0.addingTimeInterval(6 * 3600), steps: 100)] })
+        let a = StepLog(hours: walks.reversed().flatMap { [StepLog.Hour(start: $0, steps: 2400), .init(start: $0.addingTimeInterval(6 * 3600), steps: 100)] })
         XCTAssertEqual(a.steps(from: noon, to: noon.addingTimeInterval(1800)), 1200)
         XCTAssertEqual(a.today(noon, calendar: calendar), 2500)
         XCTAssertEqual(a.days(noon, calendar: calendar).count, 7)

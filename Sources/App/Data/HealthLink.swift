@@ -14,11 +14,11 @@ enum HealthLink {
     }
 
     /// The phone and the watch are counted once, as the Health app does.
-    static func activity(days: Int = 45, now: Date = Date()) async throws -> Activity {
+    static func activity(days: Int = 45, now: Date = Date()) async throws -> StepLog {
         let calendar = Calendar.current, from = calendar.startOfDay(for: now.addingTimeInterval(-Double(days) * 86400))
         let query = HKStatisticsCollectionQueryDescriptor(predicate: .quantitySample(type: steps, predicate: HKQuery.predicateForSamples(withStart: from, end: now)),
                                                           options: .cumulativeSum, anchorDate: from, intervalComponents: DateComponents(hour: 1))
-        var out = Activity()
+        var out = StepLog()
         try await query.result(for: store).enumerateStatistics(from: from, to: now) { s, _ in
             let n = Int(s.sumQuantity()?.doubleValue(for: .count()) ?? 0)
             if n > 0 { out.hours.append(.init(start: s.startDate, steps: n)) }

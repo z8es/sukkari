@@ -45,7 +45,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var meals: [Meal] = []
     @Published private(set) var mealResults: [MealResult] = []
     @Published private(set) var advice: RatioAdvice?
-    @Published private(set) var activity = Activity()
+    @Published private(set) var activity = StepLog()
     @Published private(set) var activityFindings: [Insight] = []
     @Published private(set) var status: SensorLink.Status
     @Published private(set) var forecast: Forecast?
@@ -536,7 +536,7 @@ final class AppModel: ObservableObject {
     func importedForPictures() { reload() }
 
     /// For the pictures: invented steps.
-    func pretendSteps(_ a: Activity) { settings.health = true; activity = a }
+    func pretendSteps(_ a: StepLog) { settings.health = true; activity = a }
 
     /// For the pictures: the general forecast with an invented report, without waiting for the learning.
     func pretendLearned() {

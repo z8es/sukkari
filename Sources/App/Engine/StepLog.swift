@@ -1,7 +1,7 @@
 import Foundation
 
 /// Steps by the hour, from Apple Health: the phone and the watch counted once.
-struct Activity: Equatable {
+struct StepLog: Equatable {
     struct Hour: Equatable { var start: Date; var steps: Int }
     /// Oldest first, hours without a step left out.
     var hours: [Hour] = []
