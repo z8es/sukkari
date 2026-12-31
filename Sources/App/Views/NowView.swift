@@ -128,6 +128,7 @@ enum Outlook {
         }
         let hour = Int(f.middle[11].rounded())
         if hour > 180, hour > reading.mgdl + 10 { return .init(line: "متجه إلى \(hour) خلال ساعة") }
+        if reading.mgdl > 180 { return .init(line: "مرتفع، والمتوقع \(hour) بعد ساعة") }
         if let night, night >= NightCheck.limit { return .init(line: "احتمال هبوط قبل 8 ص: \(Say.percent(night))", color: Theme.low) }
         let way = trend.map { $0.label + "، و" } ?? ""
         return .init(line: way + (f.lowHour < 0.1 ? "لا يُتوقع هبوط" : "احتمال الهبوط ضعيف"))

@@ -138,6 +138,8 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(said(r, f, night: 0.2).line, "مستقر، ولا يُتوقع هبوط")
         f.middle[11] = 214
         XCTAssertEqual(said(r, f).line, "متجه إلى 214 خلال ساعة")
+        f.middle[11] = 205
+        XCTAssertEqual(said(.init(date: now, mgdl: 227, rate: 0), f).line, "مرتفع، والمتوقع 205 بعد ساعة", "steady is not good news up there")
         XCTAssertEqual(said(.init(date: now, mgdl: 61, rate: -1), f).line, "تحت 70 الآن")
         XCTAssertTrue(said(nil, nil).detail?.contains("متوقفة") == true)
     }
