@@ -18,6 +18,7 @@ struct InsightsView: View {
                             range(r).id(1)
                             findings(r).id(2)
                             typicalDay(r).id(3)
+                            DoseTrends(tally: model.tally).id(6)
                             AfterDose(outcomes: r.outcomes).id(4)
                             accuracy.id(5)
                         }
@@ -309,7 +310,7 @@ struct AfterDose: View {
                 }
                 .chartXScale(domain: 0...240)
                 .chartYScale(domain: 40...max(210, (steps.map(\.high).max() ?? 0) + 15))
-                .measured(Tick.minutes(240, .init(short: 10, middle: 30, long: 60)) { ["الجرعة", "ساعة", "ساعتان", "3 ساعات", "4 ساعات"][$0 / 60] })
+                .measured(Tick.minutes(240, .init(short: 30, long: 60)) { ["الجرعة", "ساعة", "ساعتان", "3 ساعات", "4 ساعات"][$0 / 60] })
                 .frame(height: 226)
                 Text("\(Say.doses(chosen.count)) من 4 وحدات أو أكثر. القمة في الوسط \(Int(quantile(chosen.map(\.peak), 0.5))) بعد \(Say.duration(minutes: Int(quantile(chosen.map { Double($0.minutesToPeak) }, 0.5))))، ونزل تحت 70 بعد \(Int((100 * Double(chosen.filter(\.wentLow).count) / Double(chosen.count)).rounded()))% منها.")
                     .font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)

@@ -1,26 +1,75 @@
 import SwiftUI
 import Charts
 
-/// The chart of the first screen: the drawing, the forecast it shows, and the reading under a finger.
+/// The chart of the first screen: the drawing, the forecast it shows, the reading under a finger, and the doses, which open where they stand.
 struct ProfileChart: View {
+    @EnvironmentObject private var model: AppModel
     var readings: [GlucoseReading]
     var forecast: Forecast?
     var doses: [Dose]
-    var doseMinutes: Int
     var now: Date
     var span = ChartHours.three
     @State private var touched: Date?
+    /// The dose in the open bubble, as it stands there; it is saved when the bubble closes.
+    @State private var held: Dose?
+    @State private var spot = CGPoint.zero
+    @State private var isOpen = false
 
     var body: some View {
         let start = Profile.start(now, span), shown = readings.filter { $0.date >= start.addingTimeInterval(-300) && $0.date <= now.addingTimeInterval(60) }, ahead = steps(from: shown.last)
-        Profile(readings: shown, ahead: ahead, doses: doses, doseMinutes: doseMinutes, now: now, span: span, touched: touched.flatMap { nearest($0, shown) })
+        let drawing = Profile(readings: shown, ahead: ahead, doses: doses.map { $0.id == held?.id ? held! : $0 }, drawsDoses: false, now: now, span: span, touched: touched.flatMap { nearest($0, shown) })
+        drawing
             .overlay { finger(start...Profile.end(now, isAhead: !ahead.isEmpty)) }
-            .environment(\.layoutDirection, .leftToRight)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("منحنى السكر لآخر \(span.label) والساعة القادمة")
+            .overlay { GeometryReader { g in flags(drawing.lay(g.size).1) } }
+            .environment(\.layoutDirection, .leftToRight)
             #if DEBUG
             .task { if Demo.has("touched") { touched = now.addingTimeInterval(-80 * 60) } }
             #endif
+    }
+
+    private func flags(_ all: [Profile.Flag]) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(all) { f in
+                Button { open(f) } label: {
+                    DoseFlag(units: f.dose.units, size: Profile.flag)
+                        .scaleEffect(held?.id == f.id ? 1.35 : 1)
+                        .frame(width: 44, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .position(x: f.x, y: f.y)
+                .accessibilityLabel("جرعة \(Say.units(f.dose.units))، \(Say.clock(f.dose.date))")
+            }
+            // The bubble hangs from where the dose stood when it was touched, so that it does not slide away as the time changes.
+            Color.clear.frame(width: 2, height: Profile.flag + 8)
+                .popover(isPresented: Binding(get: { isOpen }, set: { if !$0 { close() } })) {
+                    if held != nil { DoseBubble(dose: Binding(get: { held ?? Dose(date: now, units: 1) }, set: { d in withAnimation(.snappy(duration: 0.2)) { held = d } })) { remove() } }
+                }
+                .position(spot)
+        }
+    }
+
+    private func open(_ f: Profile.Flag) {
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        spot = CGPoint(x: f.x, y: f.y)
+        withAnimation(.snappy(duration: 0.2)) { held = f.dose }
+        Task { @MainActor in isOpen = true }
+    }
+
+    private func close() {
+        isOpen = false
+        if let held, let was = doses.first(where: { $0.id == held.id }), was != held { model.change(held) }
+        withAnimation(.snappy(duration: 0.2)) { held = nil }
+    }
+
+    private func remove() {
+        guard let id = held?.id else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        isOpen = false
+        held = nil
+        model.remove(id)
     }
 
     /// An empty chart of the system's over the drawing. It knows how to follow a finger inside a page that scrolls.
@@ -36,8 +85,7 @@ struct ProfileChart: View {
 
     private func steps(from last: GlucoseReading?) -> [Profile.Ahead] {
         guard let f = forecast, let last else { return [] }
-        let g = Double(last.mgdl)
-        return [.init(date: last.date, low: g, mid: g, high: g)] + f.middle.indices.map { .init(date: f.date($0), low: f.lower[$0], mid: f.middle[$0], high: f.upper[$0]) }
+        return f.middle.indices.filter { $0 % 2 == 1 && f.date($0) > last.date }.map { .init(date: f.date($0), mid: f.middle[$0]) }
     }
 
     private func nearest(_ t: Date, _ r: [GlucoseReading]) -> GlucoseReading? { r.min { abs($0.date.timeIntervalSince(t)) < abs($1.date.timeIntervalSince(t)) } }

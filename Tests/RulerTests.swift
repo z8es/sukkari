@@ -19,22 +19,22 @@ final class RulerTests: XCTestCase {
                     if t.size == .long {
                         XCTAssertEqual(c.minute, 0)
                         XCTAssertEqual(t.label, Say.clock(minute: c.hour! * 60))
-                        XCTAssertEqual(c.hour! % (span == .day ? 3 : span == .twelve ? 2 : 1), 0)
+                        XCTAssertEqual(c.hour! % (span == .day ? 6 : span == .twelve ? 3 : span == .six ? 2 : 1), 0)
                     } else { XCTAssertNil(t.label) }
                 }
                 // Even steps, over midnight too.
                 let gaps = zip(ticks, ticks.dropFirst()).map { ($1.at - $0.at) * length / 60 }
                 XCTAssertTrue(gaps.allSatisfy { abs($0 - Double(span.ruler.short)) < 0.01 })
-                XCTAssertGreaterThanOrEqual(ticks.filter { $0.size == .long }.count, 4)
+                XCTAssertTrue((3...5).contains(ticks.filter { $0.size == .long }.count), "few enough to read at a glance")
             }
         }
     }
 
     func testMinutesFromTheBeginning() {
-        let t = Tick.minutes(240, .init(short: 10, middle: 30, long: 60)) { "\($0 / 60)" }
-        XCTAssertEqual(t.count, 25)
+        let t = Tick.minutes(240, .init(short: 30, long: 60)) { "\($0 / 60)" }
+        XCTAssertEqual(t.count, 9)
         XCTAssertEqual(t.compactMap(\.label), ["0", "1", "2", "3", "4"])
-        XCTAssertEqual(t.filter { $0.size == .middle }.map { ($0.at * 240).rounded() }, [30, 90, 150, 210])
+        XCTAssertEqual(t.filter { $0.size == .short }.map { ($0.at * 240).rounded() }, [30, 90, 150, 210])
         XCTAssertEqual(t.last?.at, 1)
     }
 

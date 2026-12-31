@@ -45,6 +45,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var isLearning = false
     @Published private(set) var isAnalysing = false
     @Published private(set) var justLogged: Dose?
+    /// Deleted a moment ago, and still easy to bring back.
+    @Published private(set) var justRemoved: Dose?
     /// Time in range and swing for today, 7, 14, 30 and 90 days, and what was injected on each day.
     @Published private(set) var balance: [Span: Stats] = [:]
     @Published private(set) var tally = DoseTally(today: .init(date: Date()))
@@ -322,7 +324,7 @@ final class AppModel: ObservableObject {
     func log(units: Int, at date: Date = Date()) -> Dose {
         let dose = Dose(date: date, units: DosePad.clamp(units), source: .app)
         store(dose)
-        withAnimation(.snappy) { justLogged = dose }
+        withAnimation(.snappy) { justLogged = dose; justRemoved = nil }
         return dose
     }
 
@@ -341,14 +343,24 @@ final class AppModel: ObservableObject {
     }
 
     func remove(_ id: UUID) {
+        let gone = doses.first { $0.id == id }
         attempt("delete dose") { try database.delete(dose: id) }
         SharedBox.remove(id)
         if live { notifier.cancelDoseEnd(id) }
-        if justLogged?.id == id { withAnimation(.snappy) { justLogged = nil } }
-        dosesChanged()
+        withAnimation(.snappy) {
+            if justLogged?.id == id { justLogged = nil }
+            justRemoved = gone
+            dosesChanged()
+        }
+    }
+
+    func restore() {
+        guard let d = justRemoved else { return }
+        withAnimation(.snappy) { justRemoved = nil; store(d) }
     }
 
     func dismissLogged() { withAnimation(.snappy) { justLogged = nil } }
+    func dismissRemoved() { withAnimation(.snappy) { justRemoved = nil } }
 
     private func dosesChanged() {
         reload()

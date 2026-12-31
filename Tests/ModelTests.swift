@@ -133,12 +133,33 @@ final class ModelTests: XCTestCase {
     func testScreenSaysWhatMatters() {
         let now = Date(), r = GlucoseReading(date: now, mgdl: 96, rate: -1.6)
         var f = Forecast(made: now, from: 96, middle: (1...12).map { 96 - Double($0) * 4 }, lower: Array(repeating: 60, count: 12), upper: Array(repeating: 130, count: 12), lowSoon: 0.4, lowHour: 0.6)
-        let falling = Outlook.words(reading: r, forecast: f, threshold: 0.35, status: .following, known: true, last: r, now: now)
-        XCTAssertTrue(falling.title.contains("60%") && falling.detail.contains("35 دقيقة"), "\(falling)")
+        func said(_ reading: GlucoseReading?, _ f: Forecast?, night: Double? = nil) -> Outlook.Words {
+            Outlook.words(reading: reading, trend: .steady, forecast: f, threshold: 0.35, night: night, status: .following, known: true, last: r, now: now)
+        }
+        let falling = said(r, f)
+        XCTAssertTrue(falling.line.contains("60%") && falling.detail?.contains("35 دقيقة") == true, "\(falling)")
         f.lowHour = 0.02
         f.middle = Array(repeating: 101, count: 12)
-        XCTAssertEqual(Outlook.words(reading: r, forecast: f, threshold: 0.35, status: .following, known: true, last: r, now: now).title, "لا يُتوقع هبوط خلال ساعة")
-        XCTAssertEqual(Outlook.words(reading: .init(date: now, mgdl: 61, rate: -1), forecast: f, threshold: 0.35, status: .following, known: true, last: r, now: now).title, "تحت 70 الآن")
-        XCTAssertTrue(Outlook.words(reading: nil, forecast: nil, threshold: 0.35, status: .following, known: true, last: r, now: now).detail.contains("متوقفة"))
+        XCTAssertEqual(said(r, f), .init(line: "مستقر، ولا يُتوقع هبوط"), "a calm hour is one line and no colour")
+        XCTAssertTrue(said(r, f, night: 0.6).line.contains("قبل 8 ص"))
+        XCTAssertEqual(said(r, f, night: 0.2).line, "مستقر، ولا يُتوقع هبوط")
+        f.middle[11] = 214
+        XCTAssertEqual(said(r, f).line, "متجه إلى 214 خلال ساعة")
+        XCTAssertEqual(said(.init(date: now, mgdl: 61, rate: -1), f).line, "تحت 70 الآن")
+        XCTAssertTrue(said(nil, nil).detail?.contains("متوقفة") == true)
+    }
+
+    /// Deleted by mistake: it comes back whole, and only once.
+    func testADeletedDoseComesBack() throws {
+        let m = try model(), d = m.log(units: 7, at: Date().addingTimeInterval(-300))
+        m.remove(d.id)
+        XCTAssertEqual(m.doses, [])
+        XCTAssertEqual(m.justRemoved, d)
+        m.restore()
+        XCTAssertEqual(m.doses.map(\.units), [7])
+        XCTAssertEqual(m.doses.first?.id, d.id)
+        XCTAssertNil(m.justRemoved)
+        m.restore()
+        XCTAssertEqual(m.doses.count, 1)
     }
 }

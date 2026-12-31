@@ -4,16 +4,15 @@ import SwiftUI
 struct Ruler: View {
     var ticks: [Tick]
     var width: CGFloat
-    static let height: CGFloat = 30
+    static let height: CGFloat = 28
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Path { $0.move(to: CGPoint(x: 0, y: 0)); $0.addLine(to: CGPoint(x: width, y: 0)) }.stroke(Theme.ink.opacity(0.55), style: StrokeStyle(lineWidth: 1))
-            lines(.short, 4).stroke(Theme.ink.opacity(0.42), style: StrokeStyle(lineWidth: 0.7))
-            lines(.middle, 7).stroke(Theme.ink.opacity(0.62), style: StrokeStyle(lineWidth: 1))
-            lines(.long, 11).stroke(Theme.ink, style: StrokeStyle(lineWidth: 1.6))
+            Path { $0.move(to: CGPoint(x: 0, y: 0)); $0.addLine(to: CGPoint(x: width, y: 0)) }.stroke(Theme.ink.opacity(0.2), style: StrokeStyle(lineWidth: 1))
+            lines(.short, 4).stroke(Theme.ink.opacity(0.3), style: StrokeStyle(lineWidth: 1))
+            lines(.long, 8).stroke(Theme.ink.opacity(0.75), style: StrokeStyle(lineWidth: 1.4))
             ForEach(ticks.filter { $0.label != nil }) { t in
-                Text(verbatim: t.label ?? "").font(Theme.fixed(13, .medium)).foregroundStyle(Theme.ink).fixedSize().position(x: Self.sharp(t.at, width), y: 21)
+                Text(verbatim: t.label ?? "").font(Theme.fixed(13)).foregroundStyle(Theme.soft).fixedSize().position(x: Self.sharp(t.at, width), y: 19)
             }
         }
         .frame(width: width, height: Self.height)
@@ -31,7 +30,7 @@ struct Ruler: View {
     static func sharp(_ at: Double, _ width: CGFloat) -> CGFloat { (width * CGFloat(at) * 3).rounded() / 3 }
 }
 
-/// 70 and 180: the range between them, a line at each, and the two numbers beside the chart.
+/// The range between 70 and 180, a quiet line at 70, and the two numbers beside the chart.
 struct Limits: View {
     var high: CGFloat
     var low: CGFloat
@@ -42,8 +41,7 @@ struct Limits: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Path { $0.addRect(CGRect(x: 0, y: high, width: width, height: low - high)) }.fill(Theme.land.opacity(0.08))
-            Path { $0.move(to: CGPoint(x: 0, y: high)); $0.addLine(to: CGPoint(x: width, y: high)) }.stroke(Theme.high.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-            Path { $0.move(to: CGPoint(x: 0, y: low)); $0.addLine(to: CGPoint(x: width, y: low)) }.stroke(Theme.low.opacity(0.75), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
+            Path { $0.move(to: CGPoint(x: 0, y: low)); $0.addLine(to: CGPoint(x: width, y: low)) }.stroke(Theme.low.opacity(0.5), style: StrokeStyle(lineWidth: 1))
             number("180", high)
             number("70", low)
         }
@@ -56,7 +54,7 @@ struct Limits: View {
 }
 
 /// Where a moment and a value lie on the chart. Readings end at `height`; from there to `base`, where the ruler begins, is the
-/// doses' own strip, so that a flag never covers a low.
+/// doses' own strip, so that a dose never covers a low.
 struct Plane {
     var width: CGFloat
     var height: CGFloat = 1
@@ -74,16 +72,17 @@ struct Plane {
     }
 }
 
-/// The last hours and the next one: a dot for every reading, as on the Dexcom screen, and a widening estimate ahead. From each hour
-/// that the ruler numbers a thin line goes up to where the readings cross that hour. Drawn by hand, so that all of these meet exactly.
+/// The last hours and the next one: a dot for every reading, as on the Dexcom screen, and a few fainter ones for what comes next.
+/// From each hour that the ruler numbers a thin line goes up to where the readings cross it. Drawn by hand, so that they meet exactly.
 struct Profile: View {
-    struct Ahead { var date: Date; var low: Double; var mid: Double; var high: Double }
-    private struct Flag: Identifiable { var dose: Dose; var x: CGFloat; var step: Int; var id: UUID { dose.id } }
+    struct Ahead { var date: Date; var mid: Double }
+    struct Flag: Identifiable { var dose: Dose; var x: CGFloat; var y: CGFloat; var step: Int; var id: UUID { dose.id } }
 
     var readings: [GlucoseReading]
     var ahead: [Ahead] = []
     var doses: [Dose] = []
-    var doseMinutes = 180
+    /// The app lays buttons where the doses stand, and draws them itself.
+    var drawsDoses = true
     var now: Date
     var span = ChartHours.three
     var touched: GlucoseReading?
@@ -98,8 +97,8 @@ struct Profile: View {
             ZStack(alignment: .topLeading) {
                 Limits(high: plane.y(180), low: plane.y(70), width: plane.width)
                 hours(plane, ticks)
-                cone(plane)
-                dosing(plane, flags)
+                next(plane)
+                if drawsDoses { ForEach(flags) { f in DoseFlag(units: f.dose.units, size: Self.flag).position(x: f.x, y: f.y) } }
                 dots(plane)
                 Ruler(ticks: ticks, width: plane.width).offset(y: plane.base)
                 if let touched { reader(plane, touched) }
@@ -110,86 +109,52 @@ struct Profile: View {
     }
 
     /// The strip of the doses grows by a step only when two flags would meet.
-    private func lay(_ size: CGSize) -> (Plane, [Flag]) {
+    func lay(_ size: CGSize) -> (Plane, [Flag]) {
         let highest: Int = readings.map(\.mgdl).max() ?? 0
         var p = Plane(width: max(1, size.width - Limits.side), base: max(1, size.height - Ruler.height), start: Self.start(now, span),
                       end: Self.end(now, isAhead: !ahead.isEmpty), top: Double(min(405, max(210, highest + 25))))
         let f = flags(p)
-        p.height = max(1, p.base - 9 - span.flag - CGFloat(f.map(\.step).max() ?? 0) * span.flag)
+        p.height = max(1, p.base - 8 - Self.flag - CGFloat(f.map(\.step).max() ?? 0) * Self.flag)
         return (p, f)
     }
 
-    /// From each numbered hour up to the readings, and on from there more faintly.
+    /// From each numbered hour up to the readings.
     private func hours(_ p: Plane, _ ticks: [Tick]) -> some View {
-        let long = ticks.filter { $0.size == .long }, length = p.end.timeIntervalSince(p.start)
-        return ZStack(alignment: .topLeading) {
-            Path { path in
-                for t in long {
-                    let x = Ruler.sharp(t.at, p.width)
-                    path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: p.base))
-                }
+        let length = p.end.timeIntervalSince(p.start)
+        return Path { path in
+            for t in ticks where t.size == .long {
+                guard let v = readings.value(at: p.start.addingTimeInterval(t.at * length)) else { continue }
+                let x = Ruler.sharp(t.at, p.width)
+                path.move(to: CGPoint(x: x, y: p.base)); path.addLine(to: CGPoint(x: x, y: p.y(v)))
             }
-            .stroke(Theme.ink.opacity(0.08), style: StrokeStyle(lineWidth: 1))
-            Path { path in
-                for t in long {
-                    guard let v = readings.value(at: p.start.addingTimeInterval(t.at * length)) else { continue }
-                    let x = Ruler.sharp(t.at, p.width)
-                    path.move(to: CGPoint(x: x, y: p.base)); path.addLine(to: CGPoint(x: x, y: p.y(v)))
-                }
-            }
-            .stroke(Theme.ink.opacity(0.34), style: StrokeStyle(lineWidth: 1))
         }
+        .stroke(Theme.ink.opacity(0.16), style: StrokeStyle(lineWidth: 1))
     }
 
-    // MARK: The next hour
-
-    private func cone(_ p: Plane) -> some View {
-        ZStack(alignment: .topLeading) {
-            Path { path in
-                guard let first = ahead.first else { return }
-                path.move(to: CGPoint(x: p.x(first.date), y: p.y(first.high)))
-                for a in ahead.dropFirst() { path.addLine(to: CGPoint(x: p.x(a.date), y: p.y(a.high))) }
-                for a in ahead.reversed() { path.addLine(to: CGPoint(x: p.x(a.date), y: p.y(a.low))) }
-                path.closeSubpath()
+    /// The next hour, a dot every ten minutes.
+    private func next(_ p: Plane) -> some View {
+        Path { path in
+            for a in ahead where p.x(a.date) < p.width - 2 {
+                path.addEllipse(in: CGRect(x: p.x(a.date) - 1.7, y: p.y(a.mid) - 1.7, width: 3.4, height: 3.4))
             }
-            .fill(Theme.dose.opacity(0.15))
-            Path { path in
-                guard let first = ahead.first else { return }
-                path.move(to: CGPoint(x: p.x(first.date), y: p.y(first.mid)))
-                for a in ahead.dropFirst() { path.addLine(to: CGPoint(x: p.x(a.date), y: p.y(a.mid))) }
-            }
-            .stroke(Theme.dose, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [1, 5]))
         }
+        .fill(Theme.dose.opacity(0.55))
     }
 
     // MARK: Doses
 
-    /// Each dose where it was taken; one that would cover the flag before it stands a step higher.
+    static let flag: CGFloat = 20
+
+    /// Each dose where it was taken; one that would cover the one before it stands a step higher.
     private func flags(_ p: Plane) -> [Flag] {
         var out: [Flag] = []
         for d in doses.sorted(by: { $0.date < $1.date }) where d.date > p.start && d.date < p.end {
-            let x = min(max(p.x(d.date), span.flag / 2), p.width - span.flag / 2)
+            let x = min(max(p.x(d.date), Self.flag / 2), p.width - Self.flag / 2)
             var step = 0
-            while step < 2, out.contains(where: { $0.step == step && x - $0.x < span.flag + 2 }) { step += 1 }
-            out.append(Flag(dose: d, x: x, step: step))
+            while step < 2, out.contains(where: { $0.step == step && x - $0.x < Self.flag + 2 }) { step += 1 }
+            out.append(Flag(dose: d, x: x, y: p.base - 6 - Self.flag / 2 - CGFloat(step) * Self.flag, step: step))
         }
         return out
-    }
-
-    /// For as long as a dose works a bar lies on the ruler; where two work at once it is darker.
-    private func dosing(_ p: Plane, _ flags: [Flag]) -> some View {
-        let works = Double(doseMinutes) * 60, active = doses.filter { $0.date.addingTimeInterval(works) > p.start && $0.date < p.end }
-        return ZStack(alignment: .topLeading) {
-            ForEach(active) { d in
-                let a = max(0, p.x(d.date)), b = min(p.width, p.x(d.date.addingTimeInterval(works)))
-                Path { $0.addRect(CGRect(x: a, y: p.base - 6, width: max(1, b - a), height: 6)) }.fill(Theme.dose.opacity(0.28))
-            }
-            ForEach(flags) { f in
-                let x = Ruler.sharp(p.at(f.dose.date), p.width), y = p.base - 8 - span.flag / 2 - CGFloat(f.step) * span.flag
-                Path { $0.move(to: CGPoint(x: x, y: y)); $0.addLine(to: CGPoint(x: x, y: p.base)) }.stroke(Theme.dose, style: StrokeStyle(lineWidth: 1.5))
-                DoseFlag(units: f.dose.units, size: span.flag).position(x: f.x, y: y)
-            }
-        }
     }
 
     // MARK: Readings

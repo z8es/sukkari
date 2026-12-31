@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// What matters this minute fills the first screenful: the number, today's range and swing, the next hour, the chart and the
-/// dose wheel. Below it, one scroll away: the range and the swing over five stretches of time, the doses, and one finding.
+/// Three things fill the first screen: the number and where it is going, the hours behind it, and the dose. One line of words,
+/// a second only when there is something to do. A little below: the swing, and what was taken today. The rest lives in the analysis.
 struct NowView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage("chartHours") private var hours = ChartHours.three.rawValue
@@ -11,21 +11,18 @@ struct NowView: View {
 
     var body: some View {
         GeometryReader { space in
-            let tight = space.size.height < 640
+            let small = space.size.height < 640
             ScrollViewReader { scroll in
                 ScrollView {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 14) {
                         // Ticks on its own, so the age and the stale check stay right with no new reading.
                         TimelineView(.periodic(from: .now, by: 5)) { context in
-                            minute(context.date, tight: tight, chart: min(340, max(tight ? 214 : 240, space.size.height - (tight ? 460 : 484)))) {
-                                withAnimation(.snappy) { scroll.scrollTo(1, anchor: .top) }
-                            }
+                            top(context.date, small: small, chart: min(360, max(small ? 170 : 230, space.size.height - 450)))
                         }
-                        BalanceCard().id(1)
+                        SwingCard().id(1)
                         DosesCard().id(2)
-                        FindingCard().id(3)
                     }
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 20)
                     .padding(.bottom, 24)
                 }
                 .scrollIndicators(.hidden)
@@ -48,231 +45,154 @@ struct NowView: View {
         #endif
     }
 
-    private func minute(_ now: Date, tight: Bool, chart: CGFloat, balance: @escaping () -> Void) -> some View {
-        let reading = model.liveReading(at: now)
-        return VStack(spacing: tight ? 8 : 10) {
+    private func top(_ now: Date, small: Bool, chart: CGFloat) -> some View {
+        let reading = model.liveReading(at: now), trend = reading == nil ? nil : Trend(rate: model.rate)
+        let said = Outlook.words(reading: reading, trend: trend, forecast: model.forecast, threshold: model.threshold, night: model.nightRisk(at: now),
+                                 status: model.status, known: model.sensorKnown, last: model.latest, now: now)
+        return VStack(spacing: 14) {
             header(reading, now: now)
             if model.isMuted { muted }
-            HStack(spacing: 10) {
-                hero(reading, tight: tight)
-                Spacer(minLength: 0)
-                Glance(open: balance)
+            VStack(spacing: 6) {
+                Hero(value: reading?.display ?? "---", trend: trend, zone: reading?.zone, line: said.line, lineColor: said.color, detail: said.detail, size: small ? 92 : 116)
+                    .animation(.snappy, value: reading?.mgdl)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel([reading.map { "السكر \($0.display)" }, said.line, said.detail].compactMap { $0 }.joined(separator: "، "))
+                if reading == nil, model.sensorKnown, model.status != .searching {
+                    Button("ركّبت حساساً جديداً؟ ابحث عنه") { model.findNewSensor() }
+                        .font(Theme.sans(15, .bold, relativeTo: .subheadline)).foregroundStyle(Theme.dose).frame(minHeight: 40)
+                }
             }
-            Outlook(reading: reading, now: now)
-            HoursPicker(hours: $hours)
-            ProfileChart(readings: model.recent, forecast: reading == nil ? nil : model.forecast, doses: model.doses, doseMinutes: model.settings.rules.doseMinutes, now: now, span: ChartHours(rawValue: hours) ?? .three)
+            ProfileChart(readings: model.recent, forecast: reading == nil ? nil : model.forecast, doses: model.doses, now: now, span: ChartHours(rawValue: hours) ?? .three)
                 .frame(height: chart)
+            HourTabs(chosen: ChartHours(rawValue: hours) ?? .three) { h in
+                UISelectionFeedbackGenerator().selectionChanged()
+                withAnimation(.snappy(duration: 0.25)) { hours = h.rawValue }
+            }
             DoseCard(now: now, isTurning: $isTurning)
         }
     }
 
     private func header(_ reading: GlucoseReading?, now: Date) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: reading == nil ? "antenna.radiowaves.left.and.right.slash" : "dot.radiowaves.left.and.right")
-                .foregroundStyle(reading == nil ? Theme.low : Theme.land)
-            Text(reading.map { "قراءة Dexcom G7 " + Say.ago($0.date, now: now) } ?? "لا توجد قراءة حالية")
-                .font(Theme.sans(15, .medium, relativeTo: .subheadline))
-                .foregroundStyle(Theme.soft)
+        HStack(spacing: 7) {
+            if let reading {
+                Circle().fill(Theme.land).frame(width: 7, height: 7)
+                Text(Say.ago(reading.date, now: now)).font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.soft)
+            }
             Spacer()
-            Button { showsSettings = true } label: { Image(systemName: "gearshape").font(.system(size: 20)).foregroundStyle(Theme.ink).frame(width: 44, height: 44) }
+            Button { showsSettings = true } label: { Image(systemName: "gearshape").font(.system(size: 19)).foregroundStyle(Theme.soft).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle()) }
                 .accessibilityLabel("الإعدادات")
         }
-        .frame(height: 40)
+        .frame(height: 36)
     }
 
     private var muted: some View {
         Button { model.unmute() } label: {
             HStack(spacing: 10) {
                 Image(systemName: "bell.slash.fill")
-                Text("التنبيهات متوقفة، فلن يصلك أي تحذير").lineLimit(1).minimumScaleFactor(0.8)
+                Text("التنبيهات متوقفة").lineLimit(1)
                 Spacer(minLength: 0)
                 Text("شغّلها").underline()
             }
             .font(Theme.sans(15, .bold, relativeTo: .subheadline))
             .foregroundStyle(Theme.low)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Theme.low.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-    }
-
-    private func hero(_ reading: GlucoseReading?, tight: Bool) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text(reading?.display ?? "---")
-                .font(Theme.number(tight ? 80 : 94))
-                .foregroundStyle(reading == nil ? Theme.soft : Theme.ink)
-                .lineLimit(1)
-                .fixedSize()
-                .contentTransition(.numericText(value: Double(reading?.mgdl ?? 0)))
-                .animation(.snappy, value: reading?.mgdl)
-                .frame(height: tight ? 76 : 86)
-            VStack(alignment: .leading, spacing: 4) {
-                TrendArrow(trend: reading == nil ? nil : Trend(rate: model.rate), size: 34, color: Theme.tint(reading?.zone))
-                Text(reading == nil ? " " : Trend(rate: model.rate)?.label ?? "بلا اتجاه بعد")
-                    .font(Theme.sans(17, .bold, relativeTo: .headline))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text(verbatim: "mg/dL").font(Theme.sans(13, relativeTo: .caption)).foregroundStyle(Theme.soft)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(reading.map { "السكر \($0.display)، \(Trend(rate: model.rate)?.label ?? "")" } ?? "لا توجد قراءة حالية")
-    }
-}
-
-/// Today's range and swing beside the number, each with its colour. A touch goes down to the five stretches and the goals.
-struct Glance: View {
-    @EnvironmentObject private var model: AppModel
-    var open: () -> Void
-
-    var body: some View {
-        // The first hour after midnight says little about the day; the week stands in for it.
-        let span = model.balance[.today]?.isEnough == true ? Span.today : .week
-        if let s = model.balance[span], s.isEnough {
-            Button(action: open) {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 4) {
-                        Text(span.label)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
-                    }
-                    .font(Theme.sans(13, .medium, relativeTo: .caption)).foregroundStyle(Theme.soft)
-                    RangeBar(stats: s).frame(height: 8)
-                    line("في النطاق", Stats.percent(s.inRange), s.rangeMark.color)
-                    line("التذبذب", Stats.percent(s.cv), s.swingMark.color)
-                }
-                .frame(width: 108)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel("\(span.label): \(Stats.percent(s.inRange)) في النطاق، والتذبذب \(Stats.percent(s.cv))، \(s.swingWord)")
-        }
-    }
-
-    private func line(_ name: String, _ value: String, _ color: Color) -> some View {
-        HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(name).font(Theme.sans(13, relativeTo: .caption)).foregroundStyle(Theme.ink)
-            Spacer(minLength: 2)
-            Text(value).font(Theme.sans(16, .bold, relativeTo: .callout)).foregroundStyle(Theme.ink)
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-    }
-}
-
-/// 3, 6, 12 or 24 hours of the chart.
-struct HoursPicker: View {
-    @Binding var hours: Int
-    @Namespace private var pill
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(ChartHours.allCases) { h in
-                let isOn = h.rawValue == hours
-                Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.snappy(duration: 0.25)) { hours = h.rawValue } } label: {
-                    Text(h.label)
-                        .font(Theme.sans(15, isOn ? .bold : .medium, relativeTo: .subheadline))
-                        .foregroundStyle(isOn ? Theme.ink : Theme.soft)
-                        .lineLimit(1).minimumScaleFactor(0.75)
-                        .frame(maxWidth: .infinity, minHeight: 32)
-                        .background { if isOn { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.card).shadow(color: .black.opacity(0.08), radius: 2, y: 1).matchedGeometryEffect(id: "pill", in: pill) } }
-                        .padding(3)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("آخر \(h.label)")
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-            }
-        }
-        .background(Theme.line.opacity(0.6), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-    }
-}
-
-/// The finding that matters most right now, with the way to the others.
-struct FindingCard: View {
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        if let i = model.report?.insights.first {
-            Button { model.tab = .insights } label: {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: i.tone == .attention ? "exclamationmark.circle.fill" : i.tone == .good ? "checkmark.circle.fill" : "info.circle.fill")
-                        .font(.system(size: 20)).foregroundStyle(i.tone == .attention ? Theme.low : i.tone == .good ? Theme.land : Theme.dose).padding(.top, 2)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(i.title).font(Theme.sans(17, .bold, relativeTo: .headline)).foregroundStyle(Theme.ink)
-                        Text(i.detail).font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.soft)
-                        Text("بقية التحليل").font(Theme.sans(15, .bold, relativeTo: .subheadline)).foregroundStyle(Theme.dose).padding(.top, 2)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                .card()
-            }
-            .buttonStyle(.plain)
+            .background(Theme.low.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 }
 
-/// One sentence that says what the numbers mean for the next hour.
-struct Outlook: View {
-    @EnvironmentObject private var model: AppModel
-    var reading: GlucoseReading?
-    var now: Date
+/// What the numbers mean for the next hour, in one line; a second one only when there is something to do.
+enum Outlook {
+    struct Words: Equatable { var line: String; var detail: String?; var color = Theme.ink }
 
-    var body: some View {
-        let said = Self.words(reading: reading, forecast: model.forecast, threshold: model.threshold, status: model.status, known: model.sensorKnown, last: model.latest, now: now)
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: said.icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(said.color).frame(width: 22, height: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(said.title).font(Theme.sans(17, .bold, relativeTo: .headline)).foregroundStyle(Theme.ink)
-                Text(said.detail).font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
-                if reading == nil, model.sensorKnown, model.status != .searching {
-                    Button("ركّبت حساساً جديداً؟ ابحث عنه") { model.findNewSensor() }
-                        .font(Theme.sans(15, .bold, relativeTo: .subheadline)).foregroundStyle(Theme.dose).frame(minHeight: 40)
-                }
-            }
-            Spacer(minLength: 0)
-            if reading != nil, let p = model.nightRisk(at: now) {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Label(Say.percent(p), systemImage: "moon.zzz.fill").font(Theme.sans(17, .bold, relativeTo: .headline)).foregroundStyle(p >= NightCheck.limit ? Theme.low : Theme.ink)
-                    Text("هبوط قبل 8 ص").font(Theme.sans(13, relativeTo: .caption)).foregroundStyle(Theme.soft)
-                }
-                .fixedSize()
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .frame(minHeight: 48)
-    }
-
-    struct Words: Equatable { var icon: String; var color: Color; var title: String; var detail: String }
-
-    static func words(reading: GlucoseReading?, forecast: Forecast?, threshold: Double, status: SensorLink.Status, known: Bool, last: GlucoseReading?, now: Date) -> Words {
+    static func words(reading: GlucoseReading?, trend: Trend?, forecast: Forecast?, threshold: Double, night: Double?, status: SensorLink.Status, known: Bool, last: GlucoseReading?, now: Date) -> Words {
         guard let reading else {
             let was = last.map { "آخر قراءة \($0.display) \(Say.ago($0.date, now: now))." } ?? ""
             switch status {
-            case .searching: return .init(icon: "magnifyingglass", color: Theme.soft, title: "أبحث عن الحساس", detail: "أبقِ تطبيق Dexcom يعمل والبلوتوث مفتوحاً. تصل أول قراءة عادةً خلال 5 إلى 10 دقائق.")
-            case .warmingUp: return .init(icon: "hourglass", color: Theme.soft, title: "الحساس في فترة الإحماء", detail: "لا توجد قراءات موثوقة حتى تنتهي.")
-            case .unavailable: return .init(icon: "exclamationmark.triangle", color: Theme.high, title: "الحساس لا يعطي قراءة الآن", detail: was + " افحص بالإصبع إذا احتجت رقماً.")
-            case .ended: return .init(icon: "checkmark.circle", color: Theme.soft, title: "انتهى الحساس", detail: "ركّب الجديد من تطبيق Dexcom وسألتقطه بعدها.")
-            case .following: return .init(icon: "wifi.exclamationmark", color: Theme.high, title: last == nil ? "بانتظار أول قراءة" : "لم تصل قراءة جديدة", detail: was + " تنبيهات سكري متوقفة حتى يعود الاتصال.")
+            case .searching: return .init(line: "أبحث عن الحساس", detail: "أبقِ تطبيق Dexcom يعمل والبلوتوث مفتوحاً. تصل أول قراءة عادةً خلال 5 إلى 10 دقائق.")
+            case .warmingUp: return .init(line: "الحساس في فترة الإحماء", detail: "لا توجد قراءات موثوقة حتى تنتهي.")
+            case .unavailable: return .init(line: "الحساس لا يعطي قراءة الآن", detail: was + " افحص بالإصبع إذا احتجت رقماً.")
+            case .ended: return .init(line: "انتهى الحساس", detail: "ركّب الجديد من تطبيق Dexcom وسألتقطه بعدها.")
+            case .following: return .init(line: last == nil ? "بانتظار أول قراءة" : "لم تصل قراءة جديدة", detail: was + " تنبيهات سكري متوقفة حتى يعود الاتصال.")
             }
         }
-        if reading.mgdl < 70 {
-            return .init(icon: "exclamationmark.triangle.fill", color: Theme.low, title: "تحت 70 الآن", detail: "خذ سكراً سريعاً حسب خطتك، ثم راقب الرقم بعد 15 دقيقة.")
-        }
-        guard let f = forecast else { return .init(icon: "hourglass", color: Theme.soft, title: "أجمع القراءات", detail: "يبدأ التوقع بعد قراءات قليلة.") }
-        let half = Int(f.middle[5].rounded()), hour = Int(f.middle[11].rounded())
+        if reading.mgdl < 70 { return .init(line: "تحت 70 الآن", detail: "خذ سكراً سريعاً حسب خطتك، ثم راقب الرقم بعد 15 دقيقة.", color: Theme.low) }
+        guard let f = forecast else { return .init(line: trend?.label ?? "أجمع القراءات", detail: "يبدأ التوقع بعد قراءات قليلة.") }
         if f.lowHour >= threshold {
-            let when = f.minutesToLow.map { "المتوقع تحت 70 بعد \(Say.duration(minutes: $0)) تقريباً." } ?? "المتوقع بعد نصف ساعة \(half)."
-            return .init(icon: "arrow.down.circle.fill", color: Theme.low, title: "احتمال هبوط خلال ساعة: \(Say.percent(f.lowHour))", detail: when)
+            return .init(line: "احتمال هبوط \(Say.percent(f.lowHour)) خلال ساعة",
+                         detail: f.minutesToLow.map { "المتوقع تحت 70 بعد \(Say.duration(minutes: $0)) تقريباً." } ?? "المتوقع بعد نصف ساعة \(Int(f.middle[5].rounded())).", color: Theme.low)
         }
-        if hour > 180, hour > reading.mgdl + 10 {
-            return .init(icon: "arrow.up.circle", color: Theme.high, title: "متجه إلى الارتفاع", detail: "المتوقع \(half) بعد نصف ساعة و\(hour) بعد ساعة.")
+        let hour = Int(f.middle[11].rounded())
+        if hour > 180, hour > reading.mgdl + 10 { return .init(line: "متجه إلى \(hour) خلال ساعة") }
+        if let night, night >= NightCheck.limit { return .init(line: "احتمال هبوط قبل 8 ص: \(Say.percent(night))", color: Theme.low) }
+        let way = trend.map { $0.label + "، و" } ?? ""
+        return .init(line: way + (f.lowHour < 0.1 ? "لا يُتوقع هبوط" : "احتمال الهبوط ضعيف"))
+    }
+}
+
+// MARK: Below the first screen
+
+extension Mark {
+    var color: Color { self == .good ? Theme.land : self == .close ? Theme.high : Theme.low }
+}
+
+/// Green up to 33%, yellow up to the goal of 36%, red above it.
+struct SwingCard: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        Swing(items: Span.allCases.map { span in
+            let s = model.balance[span] ?? Stats([])
+            return .init(id: span.rawValue, name: span.label, value: s.isEnough ? Stats.percent(s.cv) : "--", color: s.isEnough ? s.swingMark.color : Theme.line, word: s.isEnough ? s.swingWord : "")
+        })
+        .card()
+    }
+}
+
+/// What was taken today, one line each. Touching a line opens the same bubble as on the chart.
+struct DosesCard: View {
+    @EnvironmentObject private var model: AppModel
+    /// The dose in the open bubble, as it stands there; it is saved when the bubble closes.
+    @State private var held: Dose?
+    @State private var showsAll = false
+
+    var body: some View {
+        let t = model.tally, today = model.doses.filter { Calendar.current.isDateInToday($0.date) }.reversed()
+        VStack(alignment: .leading, spacing: 6) {
+            Heading(title: "جرعات اليوم", note: t.today.shots == 0 ? nil : "\(Say.units(t.today.units, subject: true)) في \(Say.shots(t.today.shots))")
+            ForEach(Array(today)) { d in
+                let shown = held?.id == d.id ? held! : d
+                Button { held = d } label: { DoseLine(units: shown.units, time: Say.clock(shown.date)) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("عدّل جرعة \(Say.clock(d.date))")
+                    .popover(isPresented: Binding(get: { held?.id == d.id }, set: { if !$0 { close() } })) {
+                        DoseBubble(dose: Binding(get: { held ?? d }, set: { held = $0 })) { held = nil; model.remove(d.id) }
+                    }
+            }
+            HStack(spacing: 8) {
+                Text(t.average(.fortnight).map { "متوسطك \(Say.decimal($0.units)) وحدة و\(Say.decimal($0.shots)) إبرة في اليوم." } ?? (t.today.shots == 0 ? "لا جرعات مسجلة اليوم." : ""))
+                    .foregroundStyle(Theme.soft).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                Button("السجل") { showsAll = true }.foregroundStyle(Theme.dose).frame(minHeight: 36)
+            }
+            .font(Theme.sans(14, relativeTo: .subheadline))
         }
-        return .init(icon: "checkmark.circle", color: Theme.land, title: f.lowHour < 0.1 ? "لا يُتوقع هبوط خلال ساعة" : "احتمال الهبوط خلال ساعة ضعيف", detail: "المتوقع \(half) بعد نصف ساعة و\(hour) بعد ساعة.")
+        .card()
+        .sheet(isPresented: $showsAll) { DoseLog() }
+    }
+
+    private func close() {
+        if let held, let was = model.doses.first(where: { $0.id == held.id }), was != held { model.change(held) }
+        held = nil
+    }
+}
+
+extension View {
+    /// The plate that holds one subject. No border: the paper around it is a shade darker.
+    func card() -> some View {
+        padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 }

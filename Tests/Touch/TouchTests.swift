@@ -54,58 +54,79 @@ final class TouchTests: XCTestCase {
         XCTAssertLessThan(wheel.frame.minY, top - 60, "a swipe on the chart moves the page")
     }
 
-    func testLoggingFiveMinutesAgoThenDeleting() {
+    /// Backdated by five minutes in two touches; and by an exact time.
+    func testWhenItWasTaken() {
         XCTAssertTrue(wheel.waitForExistence(timeout: 240))
-        button("قبل 5 د").tap()
+        button("وقت الجرعة").tap()
+        XCTAssertTrue(button("قبل 5 دقائق").waitForExistence(timeout: 20))
+        sleep(1)
+        shoot("3-time")
+        button("قبل 5 دقائق").tap()
+        sleep(1)
+        shoot("4-ago")
+        XCTAssertTrue(button("وقت الجرعة").label.contains("قبل 5 دقائق"))
         button("سجّل ").tap()
         XCTAssertTrue(text("سُجّلت").waitForExistence(timeout: 20))
-        shoot("3-logged")
+        shoot("5-logged")
         button("احذفها").tap()
-        XCTAssertTrue(button("سجّل ").waitForExistence(timeout: 20))
-        button("وقت أدق").tap()
-        XCTAssertTrue(button("اعتمد الوقت").waitForExistence(timeout: 20))
-        button("قبل 3 دقائق").tap()
-        button("دقيقة قبل").tap()
-        sleep(1)
-        shoot("4-time")
-        button("اعتمد الوقت").tap()
-        sleep(2)
-        shoot("5-exact")
-        XCTAssertFalse(button("وقت أدق").exists, "the chosen time takes its place")
+        XCTAssertTrue(button("تراجع").waitForExistence(timeout: 20))
+        shoot("6-removed")
     }
 
-    func testChartRangeAndDoses() {
+    func testTheFourStretches() {
         XCTAssertTrue(wheel.waitForExistence(timeout: 240))
-        for (hours, name) in [("6 ساعات", "6-six"), ("12 ساعة", "7-twelve"), ("24 ساعة", "8-day")] {
+        for (hours, name) in [("6 ساعات", "7-six"), ("12 ساعة", "8-twelve"), ("24 ساعة", "9-day")] {
             range(hours).tap()
             sleep(2)
             shoot(name)
         }
         range("3 ساعات").tap()
-        app.swipeUp(velocity: .slow)
-        sleep(2)
-        shoot("9-balance")
-        let quarter = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "90 يوماً")).firstMatch
-        if quarter.exists { quarter.tap(); sleep(1); shoot("10-quarter") } else { XCTFail("no row for 90 days") }
         app.swipeUp()
         sleep(2)
-        shoot("11-doses")
-        let bins = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "احذف جرعة")), count = bins.count
+        shoot("10-below")
+    }
+
+    /// Touching a dose on the chart: one unit more, five minutes earlier, saved by touching elsewhere; then deleted, and brought back.
+    func testTheBubbleOnADose() {
+        XCTAssertTrue(wheel.waitForExistence(timeout: 240))
+        let doses = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "جرعة ")), first = doses.firstMatch, count = doses.count
         XCTAssertGreaterThan(count, 0)
-        button("عدّل جرعة").tap()
-        XCTAssertTrue(button("احفظ التعديل").waitForExistence(timeout: 20))
+        let was = first.label
+        first.tap()
+        XCTAssertTrue(button("وحدة أكثر").waitForExistence(timeout: 20))
         sleep(1)
-        shoot("12-editor")
-        app.swipeDown(velocity: .fast)
+        shoot("11-bubble")
+        button("وحدة أكثر").tap()
+        for _ in 0..<5 { button("قبلها بدقيقة").tap() }
+        sleep(1)
+        shoot("12-changed")
+        wheel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         sleep(2)
-        if bins.firstMatch.exists, bins.firstMatch.isHittable {
-            bins.firstMatch.tap()
-            sleep(1)
-            shoot("13-asks")
-            button("احذفها").tap()
-            sleep(2)
-            XCTAssertEqual(bins.count, count - 1)
-            shoot("14-deleted")
-        }
+        XCTAssertFalse(button("وحدة أكثر").exists)
+        XCTAssertNotEqual(first.label, was)
+        shoot("13-saved")
+        first.tap()
+        XCTAssertTrue(button("احذفها").waitForExistence(timeout: 20))
+        button("احذفها").tap()
+        XCTAssertTrue(button("تراجع").waitForExistence(timeout: 20))
+        XCTAssertEqual(doses.count, count - 1)
+        shoot("14-deleted")
+        button("تراجع").tap()
+        sleep(2)
+        XCTAssertEqual(doses.count, count)
+    }
+
+    func testTheListOpensTheSameBubble() {
+        XCTAssertTrue(wheel.waitForExistence(timeout: 240))
+        app.swipeUp()
+        sleep(2)
+        let lines = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "عدّل جرعة")), count = lines.count
+        lines.firstMatch.tap()
+        XCTAssertTrue(button("وحدة أقل").waitForExistence(timeout: 20))
+        sleep(1)
+        shoot("15-list")
+        button("احذفها").tap()
+        sleep(2)
+        XCTAssertEqual(lines.count, count - 1)
     }
 }

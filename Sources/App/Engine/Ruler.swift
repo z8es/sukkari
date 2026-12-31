@@ -7,23 +7,21 @@ enum ChartHours: Int, CaseIterable, Identifiable {
     var label: String { rawValue < 11 ? "\(rawValue) ساعات" : "\(rawValue) ساعة" }
     /// The size of a reading's dot. It shrinks as more of them share the width: one every five minutes, 36 to 288 of them.
     var dot: CGFloat { self == .three ? 6 : self == .six ? 4.6 : self == .twelve ? 3.4 : 2.6 }
-    /// The size of the flag on a dose.
-    var flag: CGFloat { self == .three || self == .six ? 22 : 18 }
-    /// Minutes between the short lines of the ruler, between the middle ones, and between the long ones that carry a number.
+    /// Minutes between the lines of the ruler, and between the longer ones that carry a number. Never more than five numbers.
     var ruler: Tick.Steps {
         switch self {
-        case .three: return .init(short: 5, middle: 30, long: 60)
-        case .six: return .init(short: 10, middle: 30, long: 60)
-        case .twelve: return .init(short: 15, middle: 60, long: 120)
-        case .day: return .init(short: 30, middle: 60, long: 180)
+        case .three: return .init(short: 15, long: 60)
+        case .six: return .init(short: 30, long: 120)
+        case .twelve: return .init(short: 60, long: 180)
+        case .day: return .init(short: 60, long: 360)
         }
     }
 }
 
 /// One line of a ruler.
 struct Tick: Equatable, Identifiable {
-    enum Size { case short, middle, long }
-    struct Steps { var short: Int; var middle: Int; var long: Int }
+    enum Size { case short, long }
+    struct Steps { var short: Int; var long: Int }
 
     /// Its place along the chart, from 0 at the left end to 1 at the right.
     var at: Double
@@ -53,8 +51,7 @@ struct Tick: Equatable, Identifiable {
     }
 
     private static func tick(_ m: Int, _ steps: Steps, at: Double, label: (Int) -> String) -> Tick {
-        if m % steps.long == 0 { return Tick(at: at, size: .long, label: label(m)) }
-        return Tick(at: at, size: m % steps.middle == 0 ? .middle : .short)
+        m % steps.long == 0 ? Tick(at: at, size: .long, label: label(m)) : Tick(at: at, size: .short)
     }
 }
 

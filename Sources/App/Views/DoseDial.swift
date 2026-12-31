@@ -55,7 +55,6 @@ struct DoseDial: View {
                         .offset(y: away * row)
                 }
             }
-            scale(shown)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
@@ -63,10 +62,10 @@ struct DoseDial: View {
                              startPoint: .top, endPoint: .bottom))
         .overlay {
             VStack(spacing: 58) {
-                Rectangle().frame(height: 1.5)
-                Rectangle().frame(height: 1.5)
+                Rectangle().frame(height: 1)
+                Rectangle().frame(height: 1)
             }
-            .foregroundStyle(Theme.dose.opacity(0.55))
+            .foregroundStyle(Theme.dose.opacity(0.35))
             .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
@@ -90,20 +89,6 @@ struct DoseDial: View {
         .accessibilityLabel("عدد الوحدات")
         .accessibilityValue("\(units)")
         .accessibilityAdjustableAction { nudge($0 == .increment ? 1 : -1) }
-    }
-
-    /// The printed scale beside the numbers; it turns with them.
-    private func scale(_ shown: Double) -> some View {
-        Canvas { context, size in
-            for n in range where abs(Double(n) - shown) < 2.6 {
-                let y = size.height / 2 + (Double(n) - shown) * row
-                let length: CGFloat = n % 5 == 0 ? 16 : 9
-                for x in [0, size.width - length] {
-                    context.fill(Path(CGRect(x: x, y: y - 1, width: length, height: 2)), with: .color(Theme.dose.opacity(n % 5 == 0 ? 0.8 : 0.4)))
-                }
-            }
-        }
-        .allowsHitTesting(false)
     }
 
     private var drag: some Gesture {

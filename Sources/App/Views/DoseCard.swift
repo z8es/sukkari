@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// Always on the first screen: turn the wheel, press once.
+/// Always on the first screen: turn the wheel, press once. The time is now unless the word under the button is touched.
 struct DoseCard: View {
     @EnvironmentObject private var model: AppModel
     @State private var units = 4
     @State private var touched = false
     @State private var when = DoseWhen.ago(0)
+    @State private var picksTime = false
     @State private var editing: Dose?
     @State private var repeated: Dose?
     @State private var glow = false
@@ -13,32 +14,16 @@ struct DoseCard: View {
     var isTurning: Binding<Bool> = .constant(false)
 
     var body: some View {
-        let active = model.activeDoses(at: now)
-        VStack(spacing: 8) {
-            HStack(spacing: 16) {
-                DoseDial(units: Binding(get: { units }, set: { units = $0; touched = true }), isTurning: isTurning)
-                    .frame(width: 124, height: 138)
-                VStack(alignment: .leading, spacing: 14) {
-                    if let done = model.justLogged {
-                        logged(done)
-                    } else {
-                        context(active)
-                        Button { save() } label: {
-                            Text("سجّل \(Say.units(units))")
-                                .font(Theme.sans(20, .bold, relativeTo: .title3))
-                                .frame(maxWidth: .infinity, minHeight: 60)
-                                .contentTransition(.numericText(value: Double(units)))
-                        }
-                        .buttonStyle(Solid(color: Theme.dose))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if model.justLogged == nil { DoseTimeRow(when: $when) }
+        HStack(spacing: 22) {
+            DoseDial(units: Binding(get: { units }, set: { units = $0; touched = true }), isTurning: isTurning)
+                .frame(width: 112, height: 138)
+            VStack(spacing: 6) { if let gone = model.justRemoved { removed(gone) } else if let done = model.justLogged { logged(done) } else { entry } }
+                .frame(maxWidth: .infinity)
         }
-        .padding(14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(glow ? Theme.dose : Theme.line, lineWidth: glow ? 2.5 : 1))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 6)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(glow ? Theme.dose : .clear, lineWidth: 2.5))
         .onAppear { units = model.usualUnits(at: now) }
         .onChange(of: model.dialPulse) {
             touched = false
@@ -48,63 +33,68 @@ struct DoseCard: View {
         }
         .onChange(of: model.justLogged) { _, new in if new == nil { touched = false; units = model.usualUnits() } }
         .onChange(of: Int(now.timeIntervalSince1970 / 900)) { if !touched { units = model.usualUnits(at: now) } }
+        .sheet(isPresented: $picksTime) { DoseTimeSheet(when: $when) }
         .sheet(item: $editing) { DoseEditor(dose: $0) }
         .confirmationDialog("سجّلت \(Say.units(units)) \(repeated.map { Say.ago($0.date, now: Date()) } ?? "")", isPresented: Binding(get: { repeated != nil }, set: { if !$0 { repeated = nil } }), titleVisibility: .visible) {
             Button("سجّل جرعة ثانية") { commit() }
             Button("لا، هي نفسها", role: .cancel) {}
         }
+        #if DEBUG
+        .task { if Demo.has("time") { picksTime = true } }
+        #endif
     }
 
-    /// "جرعة 6 وحدات تعمل", or how many are and the size of the newest.
-    static func working(_ active: [Dose]) -> String {
-        guard let last = active.last else { return "" }
-        if active.count == 1 { return "جرعة \(Say.units(last.units)) تعمل" }
-        let many = active.count == 2 ? "جرعتان تعملان" : "\(Say.doses(active.count)) تعمل"
-        return "\(many)، آخرها \(Say.units(last.units, subject: true))"
-    }
-
-    @ViewBuilder private func context(_ active: [Dose]) -> some View {
-        if let last = active.last {
-            let end = last.date.addingTimeInterval(Double(model.settings.rules.doseMinutes) * 60)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 4) {
-                    Text(Self.working(active))
-                    Spacer(minLength: 0)
-                    Text(end, style: .timer).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 58, alignment: .trailing)
-                }
-                .font(Theme.sans(14, .medium, relativeTo: .subheadline))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                ProgressView(value: min(1, max(0, now.timeIntervalSince(last.date) / end.timeIntervalSince(last.date)))).tint(Theme.dose)
-            }
-        } else {
-            Text(model.doses.last.map { "آخر جرعة \(Say.units($0.units)) \(Say.ago($0.date, now: now))" } ?? "لا توجد جرعات مسجلة بعد")
-                .font(Theme.sans(14, relativeTo: .subheadline))
-                .foregroundStyle(Theme.soft)
+    @ViewBuilder private var entry: some View {
+        Button { save() } label: {
+            Text("سجّل \(Say.units(units))")
+                .font(Theme.sans(20, .bold, relativeTo: .title3))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 60)
+                .contentTransition(.numericText(value: Double(units)))
         }
+        .buttonStyle(Solid(color: Theme.dose))
+        Button { picksTime = true } label: {
+            HStack(spacing: 6) {
+                Text(when.label)
+                Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+            }
+            .font(Theme.sans(16, .medium, relativeTo: .callout))
+            .foregroundStyle(Theme.dose)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("وقت الجرعة: " + when.label)
     }
 
-    private func logged(_ dose: Dose) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label { Text("سُجّلت \(Say.units(dose.units, subject: true))").font(Theme.sans(20, .bold, relativeTo: .title3)) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.land) }
-                .foregroundStyle(Theme.ink)
-            Text("الساعة \(Say.clock(dose.date))، وسأنبهك \(Say.clock(dose.date.addingTimeInterval(Double(model.settings.rules.doseMinutes - model.settings.rules.doseLeadMinutes) * 60))) قبل أن تنتهي.")
-                .font(Theme.sans(14, relativeTo: .subheadline))
-                .foregroundStyle(Theme.soft)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Button { editing = dose } label: { Text("عدّلها").font(Theme.sans(16, .medium)).frame(maxWidth: .infinity, minHeight: 44) }
-                Button { model.remove(dose.id) } label: { Text("احذفها").font(Theme.sans(16, .medium)).foregroundStyle(Theme.low).frame(maxWidth: .infinity, minHeight: 44) }
-            }
-            .buttonStyle(Outline())
+    @ViewBuilder private func logged(_ dose: Dose) -> some View {
+        Label { Text("سُجّلت \(Say.units(dose.units, subject: true))") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.land) }
+            .font(Theme.sans(19, .bold, relativeTo: .title3))
+            .foregroundStyle(Theme.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+        Text("الساعة \(Say.clock(dose.date))").font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.soft)
+        HStack(spacing: 0) {
+            Button { editing = dose } label: { Text("عدّلها").foregroundStyle(Theme.dose).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
+            Button { model.remove(dose.id) } label: { Text("احذفها").foregroundStyle(Theme.low).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
         }
+        .font(Theme.sans(16, .medium, relativeTo: .callout))
+        .buttonStyle(.plain)
         .task(id: dose.id) {
             try? await Task.sleep(for: .seconds(12))
             if !Task.isCancelled { model.dismissLogged() }
         }
+    }
+
+    @ViewBuilder private func removed(_ dose: Dose) -> some View {
+        Text("حُذفت \(Say.units(dose.units, subject: true))").font(Theme.sans(19, .bold, relativeTo: .title3)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+        Button { model.restore() } label: { Text("تراجع").font(Theme.sans(18, .bold)).foregroundStyle(Theme.dose).frame(maxWidth: .infinity, minHeight: 50).background(Theme.dose.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous)) }
+            .buttonStyle(.plain)
+            .task(id: dose.id) {
+                try? await Task.sleep(for: .seconds(8))
+                if !Task.isCancelled { model.dismissRemoved() }
+            }
     }
 
     private func save() {
@@ -124,7 +114,7 @@ struct Solid: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(.white)
-            .background(color, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(color, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
