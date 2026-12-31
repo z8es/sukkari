@@ -20,6 +20,8 @@ final class TouchTests: XCTestCase {
     private var wheel: XCUIElement { app.descendants(matching: .any)["عدد الوحدات"].firstMatch }
     private var units: Int { Int(wheel.value as? String ?? "") ?? -1 }
     private func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
+    /// iOS puts invisible direction marks around a number inside an Arabic label, so these are found by their end.
+    private func range(_ hours: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "آخر", hours)).firstMatch }
     private func text(_ start: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
 
     /// The wheel stands in a screen that scrolls: a finger on it must turn it and leave the screen where it is.
@@ -75,15 +77,15 @@ final class TouchTests: XCTestCase {
     func testChartRangeAndDoses() {
         XCTAssertTrue(wheel.waitForExistence(timeout: 240))
         for (hours, name) in [("6 ساعات", "6-six"), ("12 ساعة", "7-twelve"), ("24 ساعة", "8-day")] {
-            button("آخر \(hours)").tap()
+            range(hours).tap()
             sleep(2)
             shoot(name)
         }
-        button("آخر 3 ساعات").tap()
+        range("3 ساعات").tap()
         app.swipeUp(velocity: .slow)
         sleep(2)
         shoot("9-balance")
-        let quarter = button("90 يوماً")
+        let quarter = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "90 يوماً")).firstMatch
         if quarter.exists { quarter.tap(); sleep(1); shoot("10-quarter") } else { XCTFail("no row for 90 days") }
         app.swipeUp()
         sleep(2)

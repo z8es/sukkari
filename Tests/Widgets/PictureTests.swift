@@ -158,7 +158,7 @@ final class PictureTests: XCTestCase {
     }
 
     @MainActor func testLockScreen() throws {
-        let c = CGSize(width: 76, height: 76), r = CGSize(width: 172, height: 76), f = WidgetFamily.accessoryCircular, w = WidgetFamily.accessoryRectangular
+        let c = CGSize(width: 72, height: 72), r = CGSize(width: 172, height: 76), f = WidgetFamily.accessoryCircular, w = WidgetFamily.accessoryRectangular
         try sheet("lock-circles", columns: 6, [
             try picture(c, .lock, GlanceFace(moment: calm, family: f)), try picture(c, .lock, GlanceFace(moment: ageing, family: f)), try picture(c, .lock, CountdownFace(moment: calm, family: f)), try picture(c, .lock, CountdownFace(moment: noDose, family: f)),
             try picture(c, .lock, HourFace(moment: falling, family: f)), try picture(c, .lock, HourFace(moment: gone, family: f)), try picture(c, .lock, TodayFace(moment: calm, family: f)), try picture(c, .lock, A1cFace(moment: calm, family: f)),

@@ -17,7 +17,7 @@ struct DoseCard: View {
         VStack(spacing: 8) {
             HStack(spacing: 16) {
                 DoseDial(units: Binding(get: { units }, set: { units = $0; touched = true }), isTurning: isTurning)
-                    .frame(width: 124, height: 150)
+                    .frame(width: 124, height: 138)
                 VStack(alignment: .leading, spacing: 14) {
                     if let done = model.justLogged {
                         logged(done)
@@ -69,8 +69,8 @@ struct DoseCard: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 4) {
                     Text(Self.working(active))
-                    Spacer(minLength: 4)
-                    Text(end, style: .timer).monospacedDigit().multilineTextAlignment(.trailing).frame(maxWidth: 74, alignment: .trailing)
+                    Spacer(minLength: 0)
+                    Text(end, style: .timer).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 58, alignment: .trailing)
                 }
                 .font(Theme.sans(14, .medium, relativeTo: .subheadline))
                 .foregroundStyle(Theme.ink)

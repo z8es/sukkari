@@ -83,12 +83,32 @@ func widget<Face: View>(_ kind: WidgetKind, _ name: String, _ about: String, _ s
     .configurationDisplayName(name)
     .description(about)
     .supportedFamilies(sizes)
+    .contentMarginsDisabled()
 }
 
 private struct Sized<Face: View>: View {
     @Environment(\.widgetFamily) private var family
+    /// The room iOS keeps free along the edges. The round ones do without it, as Apple's own do: it would take 16 of their 74 points.
+    @Environment(\.widgetContentMargins) private var margins
     @ViewBuilder var face: (WidgetFamily) -> Face
-    var body: some View { face(family) }
+    var body: some View { face(family).padding(family == .accessoryCircular ? EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0) : margins) }
+}
+
+/// A round Lock Screen widget. Phones give it from 68 to 76 points, so everything in it is drawn to scale: `k` is 1 at 76.
+struct Round<Content: View>: View {
+    @ViewBuilder var content: (_ k: CGFloat) -> Content
+
+    var body: some View {
+        GeometryReader { g in
+            let side = min(g.size.width, g.size.height)
+            ZStack {
+                AccessoryWidgetBackground()
+                content(side / 76)
+            }
+            .frame(width: side, height: side)
+            .position(x: g.size.width / 2, y: g.size.height / 2)
+        }
+    }
 }
 
 extension View {

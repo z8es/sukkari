@@ -433,17 +433,19 @@ struct DoseArc: View {
     /// How much has passed, 0 to 1.
     var passed: Double
     var width: CGFloat = 11
-    /// Half the opening at the foot, in turns.
+    /// Half the opening at the foot, in turns. Without one the ring is whole and runs from the top, like a timer's.
     var gap = 0.11
+    /// The bead at the present moment. The small ring does without it.
+    var hasBead = true
 
     var body: some View {
         GeometryReader { g in
-            let side = min(g.size.width, g.size.height), radius = (side - width - 5) / 2, c = CGPoint(x: g.size.width / 2, y: g.size.height / 2)
-            let start: Double = gap - 0.5, end: Double = 0.5 - gap, now: Double = start + (end - start) * min(max(passed, 0), 1)
+            let side = min(g.size.width, g.size.height), radius = (side - width - (hasBead ? 5 : 0)) / 2, c = CGPoint(x: g.size.width / 2, y: g.size.height / 2)
+            let start: Double = gap > 0 ? gap - 0.5 : 0, end: Double = gap > 0 ? 0.5 - gap : 1, now: Double = start + (end - start) * min(max(passed, 0), 1)
             ZStack {
                 arc(c, radius, from: start, to: end).stroke(look.track, style: StrokeStyle(lineWidth: width, lineCap: .round))
                 arc(c, radius, from: now, to: end).stroke(look.dose, style: StrokeStyle(lineWidth: width, lineCap: .round))
-                Circle().fill(look.oneTone ? look.dose : look.halo).overlay { Circle().stroke(look.dose, lineWidth: 3) }.frame(width: width + 5, height: width + 5).position(point(c, radius, at: now))
+                if hasBead { Circle().fill(look.oneTone ? look.dose : look.halo).overlay { Circle().stroke(look.dose, lineWidth: 3) }.frame(width: width + 5, height: width + 5).position(point(c, radius, at: now)) }
             }
         }
         .environment(\.layoutDirection, .leftToRight)

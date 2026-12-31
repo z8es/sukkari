@@ -41,7 +41,7 @@ struct DosesCard: View {
         HStack(spacing: 12) {
             DoseFlag(units: d.units)
             Text(Say.clock(d.date)).font(Theme.sans(17, .bold)).foregroundStyle(Theme.ink)
-            Text(Say.ago(d.date, now: Date())).font(Theme.sans(14, relativeTo: .footnote)).foregroundStyle(Theme.soft).lineLimit(1).minimumScaleFactor(0.8)
+            Text(Say.agoShort(d.date, now: Date())).font(Theme.sans(14, relativeTo: .footnote)).foregroundStyle(Theme.soft).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             Button { editing = d } label: { Image(systemName: "pencil").font(.system(size: 17, weight: .medium)).frame(width: 44, height: 44).contentShape(Rectangle()) }
                 .foregroundStyle(Theme.dose).accessibilityLabel("عدّل جرعة \(Say.clock(d.date))")
@@ -125,7 +125,7 @@ struct DoseTimeRow: View {
         HStack(spacing: 6) {
             chip("الآن", isOn: when == .ago(0)) { when = .ago(0) }
             ForEach([5, 10, 15], id: \.self) { m in chip("قبل \(m) د", isOn: when == .ago(m)) { when = .ago(m) } }
-            chip(exact ?? "وقت أدق", isOn: exact != nil, icon: "clock") { picks = true }
+            chip(exact ?? "وقت أدق", isOn: exact != nil) { picks = true }
         }
         .sheet(isPresented: $picks) { DoseTimeSheet(when: $when) }
         #if DEBUG
@@ -141,15 +141,14 @@ struct DoseTimeRow: View {
         }
     }
 
-    private func chip(_ text: String, isOn: Bool, icon: String? = nil, _ act: @escaping () -> Void) -> some View {
+    private func chip(_ text: String, isOn: Bool, _ act: @escaping () -> Void) -> some View {
         Button { UISelectionFeedbackGenerator().selectionChanged(); act() } label: {
-            HStack(spacing: 4) {
-                if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)) }
-                Text(text).lineLimit(1).minimumScaleFactor(0.75)
-            }
+            Text(text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .font(Theme.sans(14, isOn ? .bold : .medium, relativeTo: .subheadline))
             .foregroundStyle(isOn ? .white : Theme.ink)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, minHeight: 38)
             .background(isOn ? Theme.dose : Theme.paper, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(isOn ? .clear : Theme.line))

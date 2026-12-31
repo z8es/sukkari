@@ -49,14 +49,12 @@ struct GlanceFace: View {
     }
 
     private var circle: some View {
-        ZStack {
-            AccessoryWidgetBackground()
-            VStack(spacing: -1) {
-                if moment.isLive { TrendArrow(trend: moment.snapshot.trend, size: 13, color: look.ink) } else { Image(systemName: "clock").font(.system(size: 11, weight: .bold)) }
-                Text(moment.age == .gone ? "---" : moment.reading?.display ?? "---").font(Theme.fixed(23, .bold)).minimumScaleFactor(0.6).widgetAccentable()
+        Round { k in
+            VStack(spacing: -1 * k) {
+                if moment.isLive { TrendArrow(trend: moment.snapshot.trend, size: 15 * k, color: look.ink) } else { Image(systemName: "clock").font(.system(size: 13 * k, weight: .bold)) }
+                Text(moment.age == .gone ? "---" : moment.reading?.display ?? "---").font(Theme.fixed(27 * k, .bold)).lineLimit(1).fixedSize().widgetAccentable()
                     .opacity(moment.isLive ? 1 : 0.6)
             }
-            .padding(5)
         }
     }
 

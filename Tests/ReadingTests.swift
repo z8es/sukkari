@@ -52,6 +52,8 @@ final class ReadingTests: XCTestCase {
         XCTAssertEqual(Say.days(14), "14 يوماً")
         XCTAssertEqual(Say.duration(minutes: 165), "ساعتين و45 دقيقة")
         XCTAssertEqual(Say.duration(minutes: 180), "3 ساعات")
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual([0.4, 12, 60, 82, 605].map { Say.agoShort(now.addingTimeInterval(-$0 * 60), now: now) }, ["الآن", "قبل 12 د", "قبل ساعة", "قبل ساعة و22 د", "قبل 10 ساعات و5 د"])
         XCTAssertEqual([0.02, 0.33, 0.5, 0.99].map(Say.percent), ["5%", "35%", "50%", "95%"])
     }
 

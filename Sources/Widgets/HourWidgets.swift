@@ -32,11 +32,10 @@ struct CountdownFace: View {
             switch family {
             case .accessoryInline: Label("لا جرعة تعمل", systemImage: "syringe")
             case .accessoryCircular:
-                ZStack {
-                    AccessoryWidgetBackground()
-                    VStack(spacing: 2) {
-                        Image(systemName: "syringe").font(.system(size: 19, weight: .semibold))
-                        Text("سجّل").font(Theme.fixed(11, .bold))
+                Round { k in
+                    VStack(spacing: 2 * k) {
+                        Image(systemName: "syringe").font(.system(size: 21 * k, weight: .semibold))
+                        Text("سجّل").font(Theme.fixed(13 * k, .bold))
                     }
                 }
             case .accessoryRectangular:
@@ -86,17 +85,17 @@ struct CountdownFace: View {
     }
 
     private func circle(_ dose: Dose, _ left: String, _ passed: Double) -> some View {
-        ZStack {
-            AccessoryWidgetBackground()
-            DoseArc(passed: passed, width: 6, gap: 0).padding(1).widgetAccentable()
-            VStack(spacing: -2) {
-                Text(left).font(Theme.number(19))
-                Text(Say.units(dose.units, subject: true)).font(Theme.fixed(10, .bold))
+        Round { k in
+            DoseArc(passed: passed, width: 6 * k, gap: 0, hasBead: false).padding(2 * k).widgetAccentable()
+            VStack(spacing: -1 * k) {
+                Text(left).font(Theme.number(22 * k))
+                Text(verbatim: "\(dose.units) u").font(Theme.fixed(14 * k, .bold))
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .padding(.horizontal, 10)
+            .fixedSize()
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("جرعة \(Say.units(dose.units))، باقي \(left)")
     }
 
     private func rectangle(_ dose: Dose, _ end: Date, _ left: String, _ passed: Double) -> some View {
@@ -195,10 +194,9 @@ struct HourFace: View {
     private var said: String { (moment.isLive ? "" : "من قراءة الساعة \(names[0]): ") + "بعد نصف ساعة \(s.ahead[5].mid)، وبعد ساعة \(s.ahead[11].mid)، واحتمال هبوط \(Say.percent(risk))" }
 
     private var circle: some View {
-        ZStack {
-            AccessoryWidgetBackground()
+        Round { k in
             if knows {
-                Gauge(value: min(max(risk, 0), 1)) { Text("هبوط").font(Theme.fixed(10, .bold)) } currentValueLabel: { Text(Say.percent(risk)).font(Theme.number(17)) }
+                Gauge(value: min(max(risk, 0), 1)) { Text("هبوط").font(Theme.fixed(10 * k, .bold)) } currentValueLabel: { Text(Say.percent(risk)).font(Theme.number(17 * k)) }
                     .gaugeStyle(.accessoryCircular)
                     .widgetAccentable()
                     .opacity(moment.isLive ? 1 : 0.6)
@@ -286,16 +284,14 @@ struct TodayFace: View {
     var body: some View {
         switch family {
         case .accessoryCircular:
-            ZStack {
-                AccessoryWidgetBackground()
-                DayRing(strip: day, now: moment.date, width: 7, namesHours: false).padding(1)
-                VStack(spacing: -2) {
-                    Text(share).font(Theme.number(18)).widgetAccentable()
-                    Text("يومي").font(Theme.fixed(10, .bold))
+            Round { k in
+                DayRing(strip: day, now: moment.date, width: 7 * k, namesHours: false).padding(k)
+                VStack(spacing: -2 * k) {
+                    Text(share).font(Theme.number(19 * k)).widgetAccentable()
+                    Text("يومي").font(Theme.fixed(11 * k, .bold))
                 }
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(.horizontal, 11)
+                .fixedSize()
             }
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 5) {

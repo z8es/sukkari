@@ -153,16 +153,15 @@ struct A1cFace: View {
     var body: some View {
         switch family {
         case .accessoryCircular:
-            ZStack {
-                AccessoryWidgetBackground()
+            Round { k in
                 if let ready {
-                    Gauge(value: min(max(ready.value, 5), 9), in: 5...9) { Text("تراكمي").font(Theme.fixed(9, .bold)) } currentValueLabel: { Text(say(ready.value)).font(Theme.number(16)) }
+                    Gauge(value: min(max(ready.value, 5), 9), in: 5...9) { Text("تراكمي").font(Theme.fixed(9 * k, .bold)) } currentValueLabel: { Text(say(ready.value)).font(Theme.number(16 * k)) }
                         .gaugeStyle(.accessoryCircular)
                         .widgetAccentable()
                 } else {
                     VStack(spacing: 0) {
-                        Text("\(a?.days ?? 0)/14").font(Theme.fixed(17, .bold))
-                        Text("يوم").font(Theme.fixed(10, .bold))
+                        Text("\(a?.days ?? 0)/14").font(Theme.fixed(18 * k, .bold))
+                        Text("يوم").font(Theme.fixed(12 * k, .bold))
                     }
                 }
             }
@@ -232,16 +231,14 @@ struct SensorFace: View {
             switch family {
             case .accessoryInline: Label(left > 0 ? "الحساس: \(Say.span(left))" : "انتهى وقت الحساس", systemImage: "sensor.tag.radiowaves.forward")
             case .accessoryCircular:
-                ZStack {
-                    AccessoryWidgetBackground()
-                    SensorRing(days: days, gone: gone, width: 6).padding(1)
-                    VStack(spacing: -2) {
-                        Text(short(left).0).font(Theme.number(20)).widgetAccentable()
-                        Text(short(left).1).font(Theme.fixed(10, .bold))
+                Round { k in
+                    SensorRing(days: days, gone: gone, width: 6 * k).padding(k)
+                    VStack(spacing: -2 * k) {
+                        Text(short(left).0).font(Theme.number(23 * k)).widgetAccentable()
+                        Text(short(left).1).font(Theme.fixed(12 * k, .bold))
                     }
                     .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .padding(.horizontal, 10)
+                    .fixedSize()
                 }
             default:
                 ZStack {
@@ -260,7 +257,7 @@ struct SensorFace: View {
         } else {
             switch family {
             case .accessoryInline: Label("بانتظار الحساس", systemImage: "sensor.tag.radiowaves.forward")
-            case .accessoryCircular: ZStack { AccessoryWidgetBackground(); Image(systemName: "sensor.tag.radiowaves.forward").font(.system(size: 22)) }
+            case .accessoryCircular: Round { k in Image(systemName: "sensor.tag.radiowaves.forward").font(.system(size: 24 * k)) }
             default:
                 VStack(alignment: .leading, spacing: 4) {
                     Image(systemName: "sensor.tag.radiowaves.forward").font(.system(size: 22, weight: .semibold)).foregroundStyle(look.soft)

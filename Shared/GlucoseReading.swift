@@ -121,6 +121,14 @@ enum Say {
         return m < 1 ? "الآن" : "قبل " + duration(minutes: m)
     }
 
+    /// "قبل 12 د" or "قبل ساعة و22 د", where there is little room.
+    static func agoShort(_ date: Date, now: Date) -> String {
+        let m = max(0, Int(now.timeIntervalSince(date) / 60)), r = m % 60
+        if m < 1 { return "الآن" }
+        if m < 60 { return "قبل \(m) د" }
+        return "قبل " + duration(minutes: m - r) + (r == 0 ? "" : " و\(r) د")
+    }
+
     static func duration(minutes m: Int) -> String {
         if m >= 60 {
             let h = m / 60, r = m % 60

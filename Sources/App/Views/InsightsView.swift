@@ -271,6 +271,7 @@ extension View {
                     }
                 }
             }
+            .padding(.leading, 12) // half of the first number stands left of its line
             .padding(.trailing, Limits.side)
             .padding(.bottom, Ruler.height)
             .environment(\.layoutDirection, .leftToRight)

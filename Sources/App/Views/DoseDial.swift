@@ -13,6 +13,7 @@ struct DoseDial: View {
     @State private var position: Double
     @State private var base: Double?
     @State private var coast: Task<Void, Never>?
+    @State private var height: CGFloat = 150
     @State private var click = UIImpactFeedbackGenerator(style: .rigid)
     @State private var clunk = UIImpactFeedbackGenerator(style: .heavy)
 
@@ -63,9 +64,11 @@ struct DoseDial: View {
         }
         .contentShape(Rectangle())
         .highPriorityGesture(drag)
+        .background { GeometryReader { g in Color.clear.onAppear { height = g.size.height }.onChange(of: g.size.height) { height = $1 } } }
         .simultaneousGesture(SpatialTapGesture().onEnded { tap in
             guard coast == nil else { return }
-            if tap.location.y < 48 { nudge(-1) } else if tap.location.y > 100 { nudge(1) }
+            let away = tap.location.y - height / 2
+            if abs(away) > 26 { nudge(away < 0 ? -1 : 1) }
         })
         .onChange(of: isHeld) { _, held in
             isTurning = held
