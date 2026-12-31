@@ -38,7 +38,8 @@ struct LinkView: View {
                     } header: { Text("3. المهمة التي توقظ Claude") } footer: { Text("من claude.ai/code/routines: مهمة جديدة بهذا النص، ومعها موصل سكري فقط، ومشغّلها API. الرابط والرمز يُحفظان في سلسلة مفاتيح الآيفون فقط، وكل رد يُحسب من استخدام اشتراكك.") }
                 }
             }
-            .sheetStyle("Claude على اشتراكي") { dismiss() }
+            .textCase(nil)
+            .sheetStyle("ربط Claude") { dismiss() }
         }
         .confirmationDialog("تحذف النسخة من السيرفر وتقطع الربط؟", isPresented: $asksOff, titleVisibility: .visible) { Button("احذف واقطع", role: .destructive) { link.turnOff() }; Button("لا", role: .cancel) {} }
     }
