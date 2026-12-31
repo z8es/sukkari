@@ -64,5 +64,10 @@ final class ReadingTests: XCTestCase {
         XCTAssertEqual(DoseDial.detent(6.499), 6.5, accuracy: 0.02)
         var last = 0.0
         for p in stride(from: 1.0, through: 40, by: 0.01) { let d = DoseDial.detent(p); XCTAssertGreaterThanOrEqual(d, last - 1e-9); last = d }
+        // A finger that leaves while still creeping changes nothing; a flick goes on, and never by more than eight.
+        XCTAssertEqual(DoseDial.coasting(from: -96, toward: -200, notch: 30), 0)
+        XCTAssertEqual(DoseDial.coasting(from: -96, toward: -300, notch: 30), 2)
+        XCTAssertEqual(DoseDial.coasting(from: 96, toward: 300, notch: 30), -2)
+        XCTAssertEqual(DoseDial.coasting(from: -96, toward: -3000, notch: 30), 8)
     }
 }

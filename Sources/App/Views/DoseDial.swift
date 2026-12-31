@@ -34,6 +34,13 @@ struct DoseDial: View {
         return k + (f < 0 ? -1 : 1) * 0.5 * pow(abs(2 * f), 2.8)
     }
 
+    /// How many units a flick adds after the finger leaves. Only a real flick does: a finger lifted while still moving a little
+    /// must leave the number it was on.
+    static func coasting(from end: Double, toward predicted: Double, notch: Double) -> Int {
+        let extra = (end - predicted) / notch * 0.32
+        return abs(extra) < 1.5 ? 0 : Int(min(max(extra, -8), 8).rounded())
+    }
+
     var body: some View {
         let shown = Self.detent(position)
         ZStack {
@@ -116,8 +123,7 @@ struct DoseDial: View {
             }
             .onEnded { g in
                 base = nil
-                let extra = (g.translation.height - g.predictedEndTranslation.height) / notch * 0.32
-                roll(by: Int(min(max(extra, -8), 8).rounded()))
+                roll(by: Self.coasting(from: g.translation.height, toward: g.predictedEndTranslation.height, notch: notch))
             }
     }
 
