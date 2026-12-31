@@ -43,6 +43,7 @@ enum Demo {
         if has("plates"), let d = h.doses.last {
             try? db.save(Meal(date: d.date.addingTimeInterval(300), name: "كبسة دجاج", carbs: 75, guessed: 70, fat: 32, protein: 30, dose: d.id))
             try? db.save(Meal(date: Date().addingTimeInterval(-25 * 60), name: "تفاحة", carbs: 20, guessed: 20))
+            try? db.save(Meal.sugar(15, at: Date().addingTimeInterval(-140 * 60)))
             m.importedForPictures()
         }
         if has("report") { m.tab = .insights }

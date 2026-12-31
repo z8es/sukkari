@@ -10,10 +10,10 @@ struct MealsSection: View {
         VStack(alignment: .leading, spacing: 12) {
             Title("وجباتك")
             if let a = model.advice { advice(a) }
-            if model.meals.isEmpty {
+            if !model.meals.contains(where: { !$0.isFast }) {
                 Text("صوّر وجبتك من الشاشة الأولى، ويظهر هنا ما فعلته بسكرك.").font(Theme.sans(16)).foregroundStyle(Theme.soft)
             }
-            ForEach(model.meals.reversed().prefix(showsAll ? 60 : 5)) { line($0, after[$0.id]) }
+            ForEach(model.meals.filter { !$0.isFast }.reversed().prefix(showsAll ? 60 : 5)) { line($0, after[$0.id]) }
             if model.meals.count > 5 { Button(showsAll ? "أقل" : "كل الوجبات") { withAnimation { showsAll.toggle() } }.font(Theme.sans(15, .bold)).foregroundStyle(Theme.dose).frame(minHeight: 40) }
         }
     }

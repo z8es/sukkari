@@ -19,7 +19,7 @@ struct DoseCard: View {
             HStack(spacing: 22) {
                 DoseDial(units: Binding(get: { units }, set: { units = $0; touched = true }), isTurning: isTurning)
                     .frame(width: 112, height: 126)
-                VStack(spacing: 8) { if let gone = model.justRemoved { removed(gone) } else if let done = model.justLogged { logged(done) } else { entry } }
+                VStack(spacing: 8) { if let t = model.justTaken { taken(t) } else if let gone = model.justRemoved { removed(gone) } else if let done = model.justLogged { logged(done) } else { entry } }
                     .frame(maxWidth: .infinity)
             }
             MinuteChips(chosen: minutesAgo) { m in
@@ -58,11 +58,29 @@ struct DoseCard: View {
                 .contentTransition(.numericText(value: Double(units)))
         }
         .buttonStyle(Solid(color: Theme.dose))
-        Button(action: openCamera) {
-            Label("صوّر وجبتك", systemImage: "camera.fill").font(Theme.sans(17, .bold)).foregroundStyle(Theme.dose)
-                .frame(maxWidth: .infinity, minHeight: 50).background(Theme.dose.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        HStack(spacing: 8) {
+            Button(action: openCamera) { small("وجبة", "camera.fill", Theme.dose) }.accessibilityLabel("صوّر وجبتك")
+            Button { UINotificationFeedbackGenerator().notificationOccurred(.success); model.takeSugar() } label: { small("\(Meal.fastGrams) غ", "bolt.fill", Theme.high) }.accessibilityLabel("أخذت \(Meal.fastGrams) غ كارب سريع")
         }
         .buttonStyle(.plain)
+    }
+
+    private func small(_ text: String, _ symbol: String, _ color: Color) -> some View {
+        HStack(spacing: 6) { Image(systemName: symbol).font(.system(size: 15, weight: .bold)); Text(text).font(Theme.sans(17, .bold)).lineLimit(1).minimumScaleFactor(0.8) }
+            .foregroundStyle(color).padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, minHeight: 50).background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous)).contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func taken(_ m: Meal) -> some View {
+        Label { Text("سُجّل \(m.carbs) غ سريع") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.land) }
+            .font(Theme.sans(19, .bold, relativeTo: .title3)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+        Text("راقب الرقم بعد 15 دقيقة").font(Theme.sans(14, relativeTo: .subheadline)).foregroundStyle(Theme.soft).lineLimit(1).minimumScaleFactor(0.8)
+        Button { model.undoSugar() } label: { Text("تراجع").font(Theme.sans(17, .bold)).foregroundStyle(Theme.dose).frame(maxWidth: .infinity, minHeight: 46).background(Theme.dose.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous)) }
+            .buttonStyle(.plain)
+            .task(id: m.id) {
+                try? await Task.sleep(for: .seconds(12))
+                if !Task.isCancelled { model.dismissTaken() }
+            }
     }
 
     private var date: Date { Date().addingTimeInterval(-Double(minutesAgo) * 60) }

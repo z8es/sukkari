@@ -56,6 +56,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var justLogged: Dose?
     /// Deleted a moment ago, and still easy to bring back.
     @Published private(set) var justRemoved: Dose?
+    /// Sugar taken a moment ago.
+    @Published private(set) var justTaken: Meal?
     /// Time in range and swing for today, 7, 14, 30 and 90 days, and what was injected on each day.
     @Published private(set) var balance: [Span: Stats] = [:]
     @Published private(set) var tally = DoseTally(today: .init(date: Date()))
@@ -336,7 +338,7 @@ final class AppModel: ObservableObject {
     func log(units: Int, at date: Date = Date()) -> Dose {
         let dose = Dose(date: date, units: DosePad.clamp(units), source: .app)
         store(dose)
-        withAnimation(.snappy) { justLogged = dose; justRemoved = nil }
+        withAnimation(.snappy) { justLogged = dose; justRemoved = nil; justTaken = nil }
         return dose
     }
 
@@ -365,6 +367,7 @@ final class AppModel: ObservableObject {
         withAnimation(.snappy) {
             if justLogged?.id == id { justLogged = nil }
             justRemoved = gone
+            justTaken = nil
             dosesChanged()
         }
     }
@@ -425,6 +428,30 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: Sugar
+
+    /// One press. Near a low it also quiets the alarm while the sugar works, and the engine looks again after a quarter of an hour;
+    /// far from one it only keeps the grams, so that a warning still to come is not held back.
+    func takeSugar(_ grams: Int = Meal.fastGrams) {
+        let now = Date(), m = Meal.sugar(grams, at: now)
+        attempt("save sugar") { try database.save(m) }
+        if live, settings.health { HealthLink.save(m) }
+        if let g = liveReading(at: now)?.mgdl, g < 90 || lowIsAhead { engine.treated(at: now); keepEngine() }
+        withAnimation(.snappy) { justTaken = m; justLogged = nil; justRemoved = nil }
+        reload()
+    }
+
+    func undoSugar() {
+        guard let m = justTaken else { return }
+        withAnimation(.snappy) { justTaken = nil }
+        engine.untreated()
+        keepEngine()
+        delete(meal: m.id)
+    }
+
+    func dismissTaken() { withAnimation(.snappy) { justTaken = nil } }
+    private func keepEngine() { if let data = try? JSONEncoder().encode(engine) { defaults.set(data, forKey: Key.engine) } }
+
     // MARK: Meals
 
     /// Raised to open the camera on the first screen.
@@ -460,7 +487,7 @@ final class AppModel: ObservableObject {
         if live, settings.health { HealthLink.save(m) }
         if let dose {
             store(dose)
-            withAnimation(.snappy) { justLogged = dose; justRemoved = nil }
+            withAnimation(.snappy) { justLogged = dose; justRemoved = nil; justTaken = nil }
         } else { reload() }
         if live, later > 0 { notifier.scheduleLater(m, latest: latest, lowAhead: lowIsAhead) }
         analyse()
@@ -518,6 +545,7 @@ final class AppModel: ObservableObject {
         case .openDial: focusDial()
         case .remindLater: engine.askAgain(); notifier.remindRise()
         case .treated: engine.treated(at: Date())
+        case .sugar: takeSugar(); return
         }
         if let data = try? JSONEncoder().encode(engine) { defaults.set(data, forKey: Key.engine) }
     }
@@ -572,7 +600,7 @@ final class AppModel: ObservableObject {
         let labs = (try? database.labs()) ?? [], rules = settings.rules, meals = meals, mealRules = settings.meal, activity = activity
         isAnalysing = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let report = InsightReport.make(readings: readings, doses: doses, labs: labs, rules: rules, now: now)
+            let report = InsightReport.make(readings: readings, doses: doses, labs: labs, rules: rules, sugar: meals.filter(\.isFast).map(\.date), now: now)
             // Meals against the doses of the last two months; a ratio is judged on the last 45 days, since it moves with time.
             let results = MealResult.all(meals: meals, doses: doses, readings: readings.filter { $0.date > now.addingTimeInterval(-93 * 86400) })
             let advice = RatioAdvice.make(results: results.filter { $0.meal.date > now.addingTimeInterval(-45 * 86400) }, rules: mealRules)

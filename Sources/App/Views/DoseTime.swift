@@ -69,7 +69,7 @@ struct MealBubble: View {
     var body: some View {
         VStack(spacing: 6) {
             HStack(spacing: 10) {
-                if let i = MealPhotos.image(meal.id) { Image(uiImage: i).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)) } else { MealFlag(size: 34) }
+                if let i = MealPhotos.image(meal.id) { Image(uiImage: i).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)) } else { MealFlag(size: 34, isFast: meal.isFast) }
                 VStack(alignment: .leading, spacing: 2) {
                     TextField("الوجبة", text: $meal.name).font(Theme.sans(18, .bold)).foregroundStyle(Theme.ink).submitLabel(.done)
                     if meal.isFatty { Text("دهنية").font(Theme.sans(14)).foregroundStyle(Theme.high) }

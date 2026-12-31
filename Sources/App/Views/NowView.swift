@@ -64,6 +64,13 @@ struct NowView: View {
                     .animation(.snappy, value: reading?.mgdl)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel([reading.map { "السكر \($0.display)" }, said.line, said.detail].compactMap { $0 }.joined(separator: "، "))
+                // Low, or about to be: the one thing to press stands large, until it has been pressed.
+                if let r = reading, r.mgdl < 70 || model.lowIsAhead, !model.meals.contains(where: { $0.isFast && now.timeIntervalSince($0.date) < 15 * 60 }) {
+                    Button { UINotificationFeedbackGenerator().notificationOccurred(.success); model.takeSugar() } label: {
+                        Label("أخذت \(Meal.fastGrams) غ كارب سريع", systemImage: "bolt.fill").font(Theme.sans(19, .bold, relativeTo: .title3)).frame(maxWidth: .infinity, minHeight: 56)
+                    }
+                    .buttonStyle(Solid(color: Theme.low)).padding(.top, 4)
+                }
                 if reading == nil, model.sensorKnown, model.status != .searching {
                     Button("ركّبت حساساً جديداً؟ ابحث عنه") { model.findNewSensor() }
                         .font(Theme.sans(15, .bold, relativeTo: .subheadline)).foregroundStyle(Theme.dose).frame(minHeight: 40)
@@ -72,7 +79,7 @@ struct NowView: View {
             // The meal takes the chart's place too, so that its last button is on the screen.
             if !hasCamera {
                 ProfileChart(readings: model.recent, forecast: reading == nil ? nil : model.forecast, doses: model.doses, meals: model.meals.filter { $0.date > now.addingTimeInterval(-26 * 3600) }, now: now, span: ChartHours(rawValue: hours) ?? .three)
-                    .frame(height: said.detail == nil ? chart : chart - 26)
+                    .frame(height: max(150, chart - (said.detail == nil ? 0 : 26) - (reading.map { $0.mgdl < 70 || model.lowIsAhead } ?? false ? 66 : 0)))
                 HourTabs(chosen: ChartHours(rawValue: hours) ?? .three) { h in
                     UISelectionFeedbackGenerator().selectionChanged()
                     withAnimation(.snappy(duration: 0.25)) { hours = h.rawValue }

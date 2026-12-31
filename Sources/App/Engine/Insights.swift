@@ -213,7 +213,7 @@ struct InsightReport: Equatable {
     var historyDays: Double
     var night = NightCheck.Record()
 
-    static func make(readings: [GlucoseReading], doses: [Dose], labs: [Database.Lab], rules: AlertRules, now: Date, calendar: Calendar = .current) -> InsightReport {
+    static func make(readings: [GlucoseReading], doses: [Dose], labs: [Database.Lab], rules: AlertRules, sugar: [Date] = [], now: Date, calendar: Calendar = .current) -> InsightReport {
         func last(_ days: Double, ending: Date = now) -> [GlucoseReading] {
             readings.filter { $0.date > ending.addingTimeInterval(-days * 86400) && $0.date <= ending }
         }
@@ -226,7 +226,7 @@ struct InsightReport: Equatable {
                                    a1c: A1cEstimate.make(readings: readings, labs: labs, now: now), day: DayBand.typicalDay(r30, calendar: calendar),
                                    outcomes: outcomes, insights: [], historyDays: Double(readings.count) / 288,
                                    night: NightCheck.record(last(60), bedtime: rules.bedtime, calendar: calendar))
-        report.insights = find(r30: r30, s14: s14, before: sBefore, outcomes: outcomes, tally: DoseTally.make(doses: doses, now: now, calendar: calendar), calendar: calendar).sorted { $0.weight > $1.weight }
+        report.insights = find(r30: r30, s14: s14, before: sBefore, outcomes: outcomes, tally: DoseTally.make(doses: doses, now: now, calendar: calendar), sugar: sugar, calendar: calendar).sorted { $0.weight > $1.weight }
         return report
     }
 
@@ -237,7 +237,7 @@ struct InsightReport: Equatable {
 
     private static func percent(_ x: Double) -> String { "\(Int((x * 100).rounded()))%" }
 
-    static func find(r30: [GlucoseReading], s14: Stats, before: Stats, outcomes: [DoseOutcome], tally: DoseTally, calendar: Calendar) -> [Insight] {
+    static func find(r30: [GlucoseReading], s14: Stats, before: Stats, outcomes: [DoseOutcome], tally: DoseTally, sugar: [Date] = [], calendar: Calendar) -> [Insight] {
         var out: [Insight] = []
         let days = Set(r30.map { calendar.startOfDay(for: $0.date) }).count
         let lows = Self.lows(r30)
@@ -246,7 +246,8 @@ struct InsightReport: Equatable {
         if s14.days >= 7 {
             if s14.below >= 0.04 {
                 let recent = lows.filter { $0.start > (r30.last?.date ?? .distantPast).addingTimeInterval(-14 * 86400) }
-                let pressed = recent.filter { LowShape.looksPressed($0.run, $0.index) }.count
+                // One that was treated with sugar was a real one.
+                let pressed = recent.filter { l in LowShape.looksPressed(l.run, l.index) && !sugar.contains { (-1800...3600).contains($0.timeIntervalSince(l.start)) } }.count
                 let doubt = pressed >= 2 ? " ومن \(Say.lows(recent.count)) فيها، \(pressed) شكلها ضغط على الحساس: نزول حاد ورجوع سريع." : ""
                 out.append(.init(id: "below", tone: .attention, title: "الهبوط أهم ما تحسّنه الآن",
                                  detail: "\(percent(s14.below)) من آخر أسبوعين تحت 70، والهدف أقل من 4%.\(doubt)", weight: 100 + s14.below * 100))

@@ -62,6 +62,8 @@ final class Database {
         CREATE TABLE IF NOT EXISTS meals (id TEXT PRIMARY KEY, t INTEGER NOT NULL, name TEXT NOT NULL, carbs INTEGER NOT NULL, guessed INTEGER NOT NULL,
         fat INTEGER NOT NULL, protein INTEGER NOT NULL, dose TEXT, later INTEGER NOT NULL, later_at INTEGER)
         """)
+        // Added in 0.6.1; the statement fails quietly where it is there already.
+        _ = try? run("ALTER TABLE meals ADD COLUMN fast INTEGER NOT NULL DEFAULT 0")
         try run("CREATE INDEX IF NOT EXISTS meals_t ON meals (t)")
     }
 
@@ -193,20 +195,20 @@ final class Database {
     // MARK: Meals and notes
 
     func save(_ m: Meal) throws {
-        try run("INSERT OR REPLACE INTO meals (id, t, name, carbs, guessed, fat, protein, dose, later, later_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        try run("INSERT OR REPLACE INTO meals (id, t, name, carbs, guessed, fat, protein, dose, later, later_at, fast) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [.text(m.id.uuidString), .int(Self.stamp(m.date)), .text(m.name), .int(Int64(m.carbs)), .int(Int64(m.guessed)), .int(Int64(m.fat)), .int(Int64(m.protein)),
-                 m.dose.map { .text($0.uuidString) } ?? .null, .int(Int64(m.later)), m.laterAt.map { .int(Self.stamp($0)) } ?? .null])
+                 m.dose.map { .text($0.uuidString) } ?? .null, .int(Int64(m.later)), m.laterAt.map { .int(Self.stamp($0)) } ?? .null, .int(m.isFast ? 1 : 0)])
     }
 
     func delete(meal id: UUID) throws { try run("DELETE FROM meals WHERE id = ?", [.text(id.uuidString)]) }
 
     func meals(from: Date) throws -> [Meal] {
         var out: [Meal] = []
-        try run("SELECT id, t, name, carbs, guessed, fat, protein, dose, later, later_at FROM meals WHERE t >= ? ORDER BY t", [.int(Self.stamp(from))]) { s in
+        try run("SELECT id, t, name, carbs, guessed, fat, protein, dose, later, later_at, fast FROM meals WHERE t >= ? ORDER BY t", [.int(Self.stamp(from))]) { s in
             guard let id = UUID(uuidString: Self.text(s, 0)) else { return }
             func n(_ c: Int32) -> Int { Int(sqlite3_column_int64(s, c)) }
             out.append(Meal(id: id, date: Self.date(s, 1), name: Self.text(s, 2), carbs: n(3), guessed: n(4), fat: n(5), protein: n(6),
-                            dose: UUID(uuidString: Self.text(s, 7)), later: n(8), laterAt: sqlite3_column_type(s, 9) == SQLITE_NULL ? nil : Self.date(s, 9)))
+                            dose: UUID(uuidString: Self.text(s, 7)), later: n(8), laterAt: sqlite3_column_type(s, 9) == SQLITE_NULL ? nil : Self.date(s, 9), isFast: n(10) == 1))
         }
         return out
     }

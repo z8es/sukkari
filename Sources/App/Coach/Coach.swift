@@ -216,6 +216,7 @@ enum CoachBrief {
         f.dateFormat = "MM-dd HH:mm"
         let after = Dictionary(m.mealResults.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         return m.meals.suffix(30).map { x in
+            if x.isFast { return "\(f.string(from: x.date)) fast sugar against a low, \(x.carbs) g" }
             var line = "\(f.string(from: x.date)) \(x.name): said \(x.guessed) g, he set \(x.carbs) g, fat \(x.fat), protein \(x.protein)"
             if let r = after[x.id] { line += ", \(r.units)u, \(r.start) -> peak \(r.peak) -> \(r.end) at 4h\(r.roseLate ? ", rose late" : "")\(r.wentLow ? ", went low" : "")\(r.isAlone ? "" : ", other doses around")" }
             return line

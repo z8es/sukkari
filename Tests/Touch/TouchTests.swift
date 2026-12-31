@@ -179,4 +179,22 @@ final class TouchTests: XCTestCase {
         sleep(2)
         XCTAssertFalse(plate.exists)
     }
+
+    /// Sugar with one press, and back again; near a low the button stands large.
+    func testSugar() {
+        XCTAssertTrue(wheel.waitForExistence(timeout: 240))
+        button("أخذت ").tap()
+        XCTAssertTrue(button("تراجع").waitForExistence(timeout: 20))
+        sleep(1)
+        shoot("23-sugar")
+        button("تراجع").tap()
+        sleep(1)
+        XCTAssertTrue(button("سجّل ").exists)
+        app.terminate()
+        app.launchArguments = ["-demo", "-falling"]
+        app.launch()
+        XCTAssertTrue(wheel.waitForExistence(timeout: 240))
+        sleep(2)
+        shoot("24-low")
+    }
 }

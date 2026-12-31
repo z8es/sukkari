@@ -25,7 +25,7 @@ struct SukkariApp: App {
             return AppModel(defaults: UserDefaults(suiteName: "tests")!, database: try! Database(url: nil), live: false)
         }
         let model = AppModel()
-        MainActor.assumeIsolated { OpenCameraIntent.open = { [weak model] in model?.openCamera() } }
+        MainActor.assumeIsolated { OpenCameraIntent.open = { [weak model] in model?.openCamera() }; TakeSugarIntent.take = { [weak model] in model?.takeSugar() } }
         return model
     }
 

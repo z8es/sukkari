@@ -6,7 +6,7 @@
 name: check
 on:
   push: { branches: [main], paths-ignore: ["**.md", "private.box"] }
-  workflow_dispatch: { inputs: { parts: { description: "touch, screens, phone, tests, widgets", default: '["widgets"]' } } }
+  workflow_dispatch: { inputs: { parts: { description: "touch, screens, phone, tests, widgets", default: '["widgets"]' }, tries: { type: number, default: 0 } } }
 permissions: { contents: write }
 jobs:
   look:
@@ -45,3 +45,13 @@ jobs:
         if: always()
         run: bash tools/results.sh "ci-${{ matrix.part }}" "${{ job.status }}"
         env: { TOKEN: "${{ github.token }}" }
+  again:
+    # GitHub drops a job that no Mac has taken within 15 minutes. When asked to, ask again.
+    needs: look
+    if: ${{ always() && needs.look.result == 'cancelled' && inputs.tries > 0 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: { actions: write }
+    steps:
+      - run: gh workflow run check.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f parts="$PARTS" -f tries=$((TRIES - 1))
+        env: { GH_TOKEN: "${{ github.token }}", TRIES: "${{ inputs.tries }}", PARTS: "${{ inputs.parts }}" }

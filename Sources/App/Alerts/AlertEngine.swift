@@ -61,6 +61,9 @@ struct AlertEngine: Codable, Equatable {
         checkedAt = date
     }
 
+    /// Pressed by mistake: the alarms go on as if nothing had been said.
+    mutating func untreated() { treatedAt = nil }
+
     /// Lets the "rising without a dose" question come back, for "remind me later".
     mutating func askAgain() { fired[AlertKind.risingNoDose.rawValue] = nil }
 

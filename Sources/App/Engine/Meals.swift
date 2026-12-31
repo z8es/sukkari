@@ -54,6 +54,11 @@ struct Meal: Identifiable, Equatable {
     /// Units kept for later, and when.
     var later = 0
     var laterAt: Date?
+    /// Sugar taken against a low, not a meal.
+    var isFast = false
+
+    static let fastGrams = 15
+    static func sugar(_ grams: Int, at date: Date) -> Meal { Meal(date: date, name: "كارب سريع", carbs: grams, guessed: grams, isFast: true) }
 
     /// Enough fat, or fat with protein, to raise glucose again hours later.
     static func isFatty(fat: Int, protein: Int) -> Bool { fat >= 30 || (fat >= 20 && protein >= 40) }
@@ -150,7 +155,7 @@ struct MealResult: Equatable, Identifiable {
         let t = readings.map(\.date)
         func from(_ d: Date) -> Int { var lo = 0, hi = t.count; while lo < hi { let m = (lo + hi) / 2; if t[m] < d { lo = m + 1 } else { hi = m } }; return lo }
         func near(_ d: Date) -> Int? { let i = from(d); return [i - 1, i].filter { t.indices.contains($0) && abs(t[$0].timeIntervalSince(d)) <= 600 }.min { abs(t[$0].timeIntervalSince(d)) < abs(t[$1].timeIntervalSince(d)) }.map { readings[$0].mgdl } }
-        return meals.compactMap { m in
+        return meals.filter { !$0.isFast }.compactMap { m in
             let end = m.date.addingTimeInterval(4 * 3600)
             guard let start = near(m.date), let last = near(end) else { return nil }
             let part = Array(readings[from(m.date)..<from(end)])
@@ -158,10 +163,12 @@ struct MealResult: Equatable, Identifiable {
             func isLater(_ d: Dose) -> Bool { m.laterAt.map { abs($0.timeIntervalSince(d.date)) < 45 * 60 } ?? false }
             let own = doses.filter { $0.id == m.dose || (m.later > 0 && isLater($0)) }
             let other = doses.contains { d in !own.contains(d) && d.date > m.date.addingTimeInterval(-4 * 3600) && d.date < end }
+            // Sugar in between moves the end as much as the dose does.
+            let sugar = meals.contains { $0.isFast && $0.date > m.date.addingTimeInterval(-3600) && $0.date < end }
             let third = part.filter { $0.date > m.date.addingTimeInterval(3 * 3600) }.map(\.mgdl), before = near(m.date.addingTimeInterval(3 * 3600))
             return MealResult(meal: m, units: own.reduce(0) { $0 + $1.units }, start: start, peak: part.map(\.mgdl).max() ?? start, end: last,
                               wentLow: zip(part, part.dropFirst()).contains { $0.mgdl < 70 && $1.mgdl < 70 },
-                              roseLate: before.map { b in (third.max() ?? b) >= b + 30 } ?? false, isAlone: !other && !own.isEmpty)
+                              roseLate: before.map { b in (third.max() ?? b) >= b + 30 } ?? false, isAlone: !other && !sugar && !own.isEmpty)
         }
     }
 }

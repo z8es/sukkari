@@ -77,7 +77,7 @@ struct Plane {
 struct Profile: View {
     struct Ahead { var date: Date; var mid: Double }
     /// A meal, as far as the chart needs to know it.
-    struct Plate: Equatable { var id: UUID; var date: Date; var name: String }
+    struct Plate: Equatable { var id: UUID; var date: Date; var name: String; var isFast = false }
     /// A dose or a meal on the strip under the readings.
     struct Flag: Identifiable { var id: UUID; var dose: Dose?; var plate: Plate?; var x: CGFloat; var y: CGFloat; var step: Int }
 
@@ -102,7 +102,7 @@ struct Profile: View {
                 Limits(high: plane.y(180), low: plane.y(70), width: plane.width)
                 hours(plane, ticks)
                 next(plane)
-                if drawsDoses { ForEach(flags) { f in Group { if let d = f.dose { DoseFlag(units: d.units, size: Self.flag) } else { MealFlag(size: Self.flag) } }.position(x: f.x, y: f.y) } }
+                if drawsDoses { ForEach(flags) { f in Group { if let d = f.dose { DoseFlag(units: d.units, size: Self.flag) } else { MealFlag(size: Self.flag, isFast: f.plate?.isFast ?? false) } }.position(x: f.x, y: f.y) } }
                 dots(plane)
                 Ruler(ticks: ticks, width: plane.width).offset(y: plane.base)
                 if let touched { reader(plane, touched) }
@@ -214,11 +214,12 @@ struct Profile: View {
 
 struct MealFlag: View {
     var size: CGFloat = 20
+    var isFast = false
     var body: some View {
-        Image(systemName: "fork.knife").font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(Theme.ink)
+        Image(systemName: isFast ? "bolt.fill" : "fork.knife").font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(isFast ? Theme.high : Theme.ink)
             .frame(width: size + 2, height: size + 2)
             .background(Theme.card, in: Circle())
-            .overlay { Circle().stroke(Theme.ink.opacity(0.35)) }
+            .overlay { Circle().stroke(isFast ? Theme.high : Theme.ink.opacity(0.35)) }
     }
 }
 

@@ -3,13 +3,13 @@ import UserNotifications
 
 /// Turns alerts into notifications and hears the answers given on them.
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
-    enum Answer { case openDial, remindLater, treated }
+    enum Answer { case openDial, remindLater, treated, sugar }
 
     var onAnswer: ((Answer) -> Void)?
     private let center = UNUserNotificationCenter.current()
 
     private enum Category { static let rise = "rise", low = "low", plain = "plain" }
-    private enum Action { static let log = "log", later = "later", treated = "treated" }
+    private enum Action { static let log = "log", later = "later", treated = "treated", sugar = "sugar" }
     static let signalID = "signal-lost"
 
     func start() {
@@ -17,9 +17,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let log = UNNotificationAction(identifier: Action.log, title: "سجّل الجرعة", options: [.foreground])
         let later = UNNotificationAction(identifier: Action.later, title: "ذكّرني بعد 15 دقيقة", options: [])
         let treated = UNNotificationAction(identifier: Action.treated, title: "عالجته", options: [])
+        let sugar = UNNotificationAction(identifier: Action.sugar, title: "أخذت \(Meal.fastGrams) غ كارب سريع", options: [])
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Category.rise, actions: [log, later], intentIdentifiers: []),
-            UNNotificationCategory(identifier: Category.low, actions: [treated], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Category.low, actions: [sugar, treated], intentIdentifiers: []),
             UNNotificationCategory(identifier: Category.plain, actions: [], intentIdentifiers: []),
         ])
     }
@@ -166,6 +167,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         case Action.log: answer = .openDial
         case Action.later: answer = .remindLater
         case Action.treated: answer = .treated
+        case Action.sugar: answer = .sugar
         default: answer = response.notification.request.content.categoryIdentifier == Category.rise ? .openDial : nil
         }
         DispatchQueue.main.async {

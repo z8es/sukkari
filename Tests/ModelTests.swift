@@ -195,4 +195,15 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(m.meals.first?.carbs, 80)
         XCTAssertEqual(m.meals.count, 1)
     }
+
+    func testSugarIsOnePressAndCanBeTakenBack() throws {
+        let m = try model()
+        m.takeSugar()
+        XCTAssertEqual(m.meals.map(\.carbs), [15])
+        XCTAssertEqual(m.meals.first?.isFast, true)
+        XCTAssertNotNil(m.justTaken)
+        m.undoSugar()
+        XCTAssertTrue(m.meals.isEmpty)
+        XCTAssertNil(m.justTaken)
+    }
 }

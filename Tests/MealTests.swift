@@ -164,4 +164,15 @@ final class MealTests: XCTestCase {
         let f = a.findings(outcomes: walks.map { outcome($0, 30) } + sits.map { outcome($0, 80) }, readings: [], now: noon, calendar: calendar)
         XCTAssertEqual(f.map(\.title), ["المشي بعد الجرعة يقلل ارتفاعك"])
     }
+
+    func testSugarIsNotAMeal() throws {
+        var (m, doses, line) = day(1, end: 160)
+        XCTAssertTrue(MealResult.all(meals: [m], doses: doses, readings: line)[0].isAlone)
+        let s = Meal.sugar(15, at: m.date.addingTimeInterval(5400)), r = MealResult.all(meals: [m, s], doses: doses, readings: line)
+        XCTAssertEqual(r.count, 1); XCTAssertFalse(r[0].isAlone, "sugar moved the end")
+        let db = try Database(url: nil)
+        try db.save(s)
+        XCTAssertEqual(try db.meals(from: .distantPast), [s])
+        m.isFast = true; doses = []; line = []
+    }
 }

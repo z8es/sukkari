@@ -20,7 +20,7 @@ struct ProfileChart: View {
     var body: some View {
         let start = Profile.start(now, span), shown = readings.filter { $0.date >= start.addingTimeInterval(-300) && $0.date <= now.addingTimeInterval(60) }, ahead = steps(from: shown.last)
         let drawing = Profile(readings: shown, ahead: ahead, doses: doses.map { $0.id == held?.id ? held! : $0 },
-                              plates: meals.map { $0.id == plate?.id ? plate! : $0 }.map { .init(id: $0.id, date: $0.date, name: $0.name) }, drawsDoses: false, now: now, span: span, touched: touched.flatMap { nearest($0, shown) })
+                              plates: meals.map { $0.id == plate?.id ? plate! : $0 }.map { .init(id: $0.id, date: $0.date, name: $0.name, isFast: $0.isFast) }, drawsDoses: false, now: now, span: span, touched: touched.flatMap { nearest($0, shown) })
         drawing
             .overlay { finger(start...Profile.end(now, isAhead: !ahead.isEmpty)) }
             .accessibilityElement(children: .ignore)
@@ -36,7 +36,7 @@ struct ProfileChart: View {
         ZStack(alignment: .topLeading) {
             ForEach(all) { f in
                 Button { open(f) } label: {
-                    Group { if let d = f.dose { DoseFlag(units: d.units, size: Profile.flag) } else { MealFlag(size: Profile.flag) } }
+                    Group { if let d = f.dose { DoseFlag(units: d.units, size: Profile.flag) } else { MealFlag(size: Profile.flag, isFast: f.plate?.isFast ?? false) } }
                         .scaleEffect(held?.id == f.id || plate?.id == f.id ? 1.35 : 1)
                         .frame(width: reach(f, all).width, height: reach(f, all).height)
                         .contentShape(Rectangle())
