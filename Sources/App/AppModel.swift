@@ -468,7 +468,7 @@ final class AppModel: ObservableObject {
             let c = try await Task.detached(priority: .userInitiated) { try ClarityFile.parse(text) }.value
             let added = try importHistory(c.readings, doses: c.doses)
             guard added.readings + added.doses > 0 else { return "كل ما في الملف موجود عندك." }
-            return "أُضيف \(added.readings) قراءة و\(Say.doses(added.doses)). أتعلم منها الآن."
+            return "أُضيفت " + [added.readings > 0 ? Say.readings(added.readings) : nil, added.doses > 0 ? Say.doses(added.doses) : nil].compactMap { $0 }.joined(separator: " و") + ". أتعلم منها الآن."
         } catch { return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
     }
 

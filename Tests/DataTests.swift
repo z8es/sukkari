@@ -35,6 +35,17 @@ final class DataTests: XCTestCase {
         XCTAssertEqual(try db.doses(from: .distantPast).map(\.units), [3])
     }
 
+    /// A dose he wrote down here and in the Dexcom app, minutes apart, is one dose; two like it in the Dexcom app are two.
+    func testADoseWrittenDownInTwoApps() throws {
+        let db = try Database(url: nil)
+        try db.save(Dose(date: t0, units: 6))
+        let there = [Dose(date: t0.addingTimeInterval(9 * 60), units: 6, source: .clarity), Dose(date: t0.addingTimeInterval(9 * 60), units: 4, source: .clarity),
+                     Dose(date: t0.addingTimeInterval(7200), units: 5, source: .clarity), Dose(date: t0.addingTimeInterval(7200 + 300), units: 5, source: .clarity)]
+        XCTAssertEqual(try db.importDoses(there), 3)
+        XCTAssertEqual(try db.importDoses(there), 0, "the same file again brings nothing")
+        XCTAssertEqual(try db.doses(from: .distantPast).map(\.units), [6, 4, 5, 5])
+    }
+
     /// Text goes in as a value, never as SQL.
     func testTextIsBound() throws {
         let db = try Database(url: nil)

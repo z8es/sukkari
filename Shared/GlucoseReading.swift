@@ -157,6 +157,7 @@ enum Say {
     static func nights(_ n: Int) -> String { count(n, "ليلة", "ليلتين", "ليالٍ", "ليلة", "ليلة") }
     static func lows(_ n: Int, subject: Bool = false) -> String { count(n, "هبوط", subject ? "هبوطان" : "هبوطين", "هبوطات", "هبوطاً", "هبوط") }
     static func doses(_ n: Int) -> String { count(n, "جرعة", "جرعتان", "جرعات", "جرعة", "جرعة") }
+    static func readings(_ n: Int) -> String { count(n, "قراءة", "قراءتان", "قراءات", "قراءة", "قراءة") }
     static func shots(_ n: Int, subject: Bool = false) -> String { count(n, subject ? "إبرة" : "إبرة واحدة", subject ? "إبرتان" : "إبرتين", "إبر", "إبرة", "إبرة") }
     /// One decimal, and none where it would be zero: "25.2", "4".
     static func decimal(_ x: Double) -> String { let r = (x * 10).rounded() / 10; return r == r.rounded() ? "\(Int(r))" : String(format: "%.1f", r) }

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// What matters this minute fills the first screenful: the number, the next hour, the chart and the dose wheel.
-/// Below it, one scroll away: the range and the swing over five stretches of time, the doses, and one finding.
+/// What matters this minute fills the first screenful: the number, today's range and swing, the next hour, the chart and the
+/// dose wheel. Below it, one scroll away: the range and the swing over five stretches of time, the doses, and one finding.
 struct NowView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage("chartHours") private var hours = ChartHours.three.rawValue
@@ -15,7 +15,9 @@ struct NowView: View {
                     VStack(spacing: 16) {
                         // Ticks on its own, so the age and the stale check stay right with no new reading.
                         TimelineView(.periodic(from: .now, by: 5)) { context in
-                            minute(context.date, tight: tight, chart: min(330, max(200, space.size.height - (tight ? 462 : 486))))
+                            minute(context.date, tight: tight, chart: min(330, max(200, space.size.height - (tight ? 462 : 486)))) {
+                                withAnimation(.snappy) { scroll.scrollTo(1, anchor: .top) }
+                            }
                         }
                         BalanceCard().id(1)
                         DosesCard().id(2)
@@ -41,12 +43,16 @@ struct NowView: View {
         #endif
     }
 
-    private func minute(_ now: Date, tight: Bool, chart: CGFloat) -> some View {
+    private func minute(_ now: Date, tight: Bool, chart: CGFloat, balance: @escaping () -> Void) -> some View {
         let reading = model.liveReading(at: now)
         return VStack(spacing: tight ? 8 : 10) {
             header(reading, now: now)
             if model.isMuted { muted }
-            hero(reading, tight: tight)
+            HStack(spacing: 10) {
+                hero(reading, tight: tight)
+                Spacer(minLength: 0)
+                Glance(open: balance)
+            }
             Outlook(reading: reading, now: now)
             HoursPicker(hours: $hours)
             ProfileChart(readings: model.recent, forecast: reading == nil ? nil : model.forecast, doses: model.doses, doseMinutes: model.settings.rules.doseMinutes, now: now, span: ChartHours(rawValue: hours) ?? .three)
@@ -86,12 +92,12 @@ struct NowView: View {
     }
 
     private func hero(_ reading: GlucoseReading?, tight: Bool) -> some View {
-        HStack(alignment: .center, spacing: 14) {
+        HStack(alignment: .center, spacing: 12) {
             Text(reading?.display ?? "---")
                 .font(Theme.number(tight ? 80 : 94))
                 .foregroundStyle(reading == nil ? Theme.soft : Theme.ink)
                 .lineLimit(1)
-                .minimumScaleFactor(0.5)
+                .fixedSize()
                 .contentTransition(.numericText(value: Double(reading?.mgdl ?? 0)))
                 .animation(.snappy, value: reading?.mgdl)
                 .frame(height: tight ? 76 : 86)
@@ -100,12 +106,56 @@ struct NowView: View {
                 Text(reading == nil ? " " : Trend(rate: model.rate)?.label ?? "بلا اتجاه بعد")
                     .font(Theme.sans(17, .bold, relativeTo: .headline))
                     .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Text(verbatim: "mg/dL").font(Theme.sans(13, relativeTo: .caption)).foregroundStyle(Theme.soft)
             }
-            Spacer(minLength: 0)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(reading.map { "السكر \($0.display)، \(Trend(rate: model.rate)?.label ?? "")" } ?? "لا توجد قراءة حالية")
+    }
+}
+
+/// Today's range and swing beside the number, each with its colour. A touch goes down to the five stretches and the goals.
+struct Glance: View {
+    @EnvironmentObject private var model: AppModel
+    var open: () -> Void
+
+    var body: some View {
+        // The first hour after midnight says little about the day; the week stands in for it.
+        let span = model.balance[.today]?.isEnough == true ? Span.today : .week
+        if let s = model.balance[span], s.isEnough {
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 4) {
+                        Text(span.label)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                    }
+                    .font(Theme.sans(13, .medium, relativeTo: .caption)).foregroundStyle(Theme.soft)
+                    RangeBar(stats: s).frame(height: 8)
+                    line("في النطاق", Stats.percent(s.inRange), s.rangeMark.color)
+                    line("التذبذب", Stats.percent(s.cv), s.swingMark.color)
+                }
+                .frame(width: 108)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("\(span.label): \(Stats.percent(s.inRange)) في النطاق، والتذبذب \(Stats.percent(s.cv))، \(s.swingWord)")
+        }
+    }
+
+    private func line(_ name: String, _ value: String, _ color: Color) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(name).font(Theme.sans(13, relativeTo: .caption)).foregroundStyle(Theme.ink)
+            Spacer(minLength: 2)
+            Text(value).font(Theme.sans(16, .bold, relativeTo: .callout)).foregroundStyle(Theme.ink)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
     }
 }
 

@@ -190,7 +190,7 @@ struct Title: View {
     var body: some View { Text(text).font(Theme.sans(22, .bold, relativeTo: .title2)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader) }
 }
 
-/// Low on the left, high on the right, as on a number line.
+/// Low first, high last, in the order the words beside it are read.
 struct RangeBar: View {
     var stats: Stats
     var body: some View {
@@ -205,7 +205,6 @@ struct RangeBar: View {
             .frame(width: g.size.width, alignment: .leading)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .environment(\.layoutDirection, .leftToRight)
         .accessibilityHidden(true)
     }
 }

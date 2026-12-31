@@ -37,6 +37,26 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(try m.database.alerts(from: .distantPast).count, 0, "a low that is already over is history, not news")
     }
 
+    /// A Clarity export shared to the app from anywhere: read once, counted at once, and the copy iOS made is cleared away.
+    @MainActor func testAnOpenedFileIsRead() async throws {
+        let m = try model(), clock = DateFormatter(), now = Date()
+        clock.locale = Locale(identifier: "en_US_POSIX"); clock.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        var rows = ["Index,Timestamp (YYYY-MM-DDThh:mm:ss),Event Type,Event Subtype,Patient Info,Device Info,Source Device ID,Glucose Value (mg/dL),Insulin Value (u),Carb Value (grams),Duration (hh:mm:ss),Glucose Rate of Change (mg/dL/min),Transmitter Time (Long Integer),Transmitter ID"]
+        for i in 0..<600 { rows.append("\(i + 2),\(clock.string(from: now.addingTimeInterval(-Double(i + 2) * 300))),EGV,,,,iOS G7,\(110 + i % 30),,,,,,") }
+        rows.append("700,\(clock.string(from: now.addingTimeInterval(-86400))),Insulin,Fast-Acting,,,iOS G7,,6,,,,,")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Inbox", isDirectory: true), file = folder.appendingPathComponent("clarity.csv")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try rows.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+        m.open(file)
+        for _ in 0..<100 where m.notice == nil { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(m.notice, "أُضيفت 600 قراءة وجرعة. أتعلم منها الآن.")
+        XCTAssertEqual(m.balance[.week]?.count, 600)
+        XCTAssertEqual(m.doses.map(\.units), [6])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        let again = await m.importFile(file)
+        XCTAssertNotEqual(again, "", "a file that is gone is reported, not a crash")
+    }
+
     func testDoseFromTheWheel() throws {
         let m = try model()
         let d = m.log(units: 6)

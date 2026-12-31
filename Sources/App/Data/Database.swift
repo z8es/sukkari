@@ -152,12 +152,13 @@ final class Database {
                 [.text(dose.id.uuidString), .int(Self.stamp(dose.date)), .int(Int64(dose.units)), .int(Int64(dose.source.rawValue))])
     }
 
-    /// Imported doses: one at the same minute with the same units is the same dose.
+    /// Imported doses: one at the same minute with the same units is the same dose, and so is one logged here within a quarter of an hour of it,
+    /// since a dose written down in two apps is rarely written down in the same minute.
     func importDoses(_ doses: [Dose]) throws -> Int {
         var added = 0
         try transaction {
             for d in doses {
-                added += try run("INSERT INTO doses (id, t, units, source) SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM doses WHERE units = ?3 AND t > ?2 - 90 AND t < ?2 + 90)",
+                added += try run("INSERT INTO doses (id, t, units, source) SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (SELECT 1 FROM doses WHERE units = ?3 AND ABS(t - ?2) < CASE source WHEN 2 THEN 90 ELSE 900 END)",
                                  [.text(d.id.uuidString), .int(Self.stamp(d.date)), .int(Int64(d.units)), .int(Int64(d.source.rawValue))])
             }
         }
