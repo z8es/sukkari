@@ -175,7 +175,7 @@ struct ComingLine: View {
         Group {
             switch moment.age {
             case .ageing:
-                if let r = moment.reading { Text("\(isAlone ? "آخر قراءة" : "الساعة") \(Say.clock(r.date))").foregroundStyle(look.ink) }
+                if let r = moment.reading { Text(Say.line(isAlone ? "آخر قراءة" : "الساعة", Say.clock(r.date))).foregroundStyle(look.ink) }
             case .gone:
                 if let r = moment.reading { Text("آخر قراءة \(r.display) الساعة \(Say.clock(r.date))") } else { Text("افتح سكري لتبدأ القراءة") }
             case .live:

@@ -166,7 +166,7 @@ final class PictureTests: XCTestCase {
         try sheet("lock-lines", columns: 3, [
             try picture(r, .lock, GlanceFace(moment: calm, family: w)), try picture(r, .lock, GlanceFace(moment: falling, family: w)), try picture(r, .lock, GlanceFace(moment: ageing, family: w)), try picture(r, .lock, CountdownFace(moment: calm, family: w)),
             try picture(r, .lock, CountdownFace(moment: noDose, family: w)), try picture(r, .lock, HourFace(moment: calm, family: w)), try picture(r, .lock, HourFace(moment: gone, family: w)), try picture(r, .lock, TodayFace(moment: calm, family: w)),
-            try picture(r, .lock, NightFace(moment: bedtime, family: w)), try picture(r, .lock, NightFace(moment: morning, family: w)), try picture(r, .lock, NightFace(moment: empty, family: w))], corner: 8)
+            try picture(r, .lock, NightFace(moment: bedtime, family: w)), try picture(r, .lock, NightFace(moment: morning, family: w)), try picture(r, .lock, NightFace(moment: empty, family: w)), try picture(r, .lock, GlanceFace(moment: gone, family: w))], corner: 8)
     }
 
     @MainActor func testLockScreenCard() throws {

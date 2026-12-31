@@ -249,7 +249,7 @@ struct SensorFace: View {
                     VStack(spacing: 1) {
                         Text(left > 0 ? "باقي للحساس" : "انتهى وقته").font(Theme.fixed(11, .medium)).foregroundStyle(look.soft)
                         Text(left > 0 ? Say.span(left) : "بدّله").font(Theme.number(26)).foregroundStyle(left < 86400 ? look.high : look.ink)
-                        Text("\(Say.weekday(end, now: moment.date)) \(Say.clock(end))").font(Theme.fixed(11, .medium)).foregroundStyle(look.soft)
+                        Text(Say.line(Say.weekday(end, now: moment.date), Say.clock(end))).font(Theme.fixed(11, .medium)).foregroundStyle(look.soft)
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
@@ -276,7 +276,7 @@ struct SensorFace: View {
     private func short(_ left: TimeInterval) -> (String, String) {
         let h = Int(left / 3600)
         if left <= 0 { return ("0", "انتهى") }
-        return h >= 48 ? ("\(h / 24)", h / 24 <= 10 ? "أيام" : "يوماً") : ("\(h)", "ساعة")
+        return h >= 48 ? ("\(h / 24)", h / 24 <= 10 ? "أيام" : "يوماً") : ("\(h)", (3...10).contains(h) ? "ساعات" : "ساعة")
     }
 }
 

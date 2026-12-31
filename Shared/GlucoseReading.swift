@@ -187,6 +187,10 @@ enum Say {
         return "\(m / 60):" + (m % 60 < 10 ? "0" : "") + "\(m % 60)"
     }
 
+    /// Parts of one Arabic line. A Text made only of inserted values has no direction of its own and iOS lays it out from
+    /// the left, which turns "الساعة 11:04 ص" around; a plain string takes its direction from its first Arabic letter.
+    static func line(_ parts: String...) -> String { parts.joined(separator: " ") }
+
     /// Whole days while two or more are left, then hours.
     static func span(_ t: TimeInterval) -> String {
         let h = max(0, Int(t / 3600))

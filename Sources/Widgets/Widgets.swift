@@ -41,7 +41,7 @@ struct GlanceFace: View {
     private var inline: some View {
         Group {
             if moment.isLive, let r = moment.reading {
-                Label("\(r.display) \(moment.snapshot.trend?.label ?? "")", systemImage: moment.snapshot.trend?.symbol ?? "drop")
+                Label(Say.line(r.display, moment.snapshot.trend?.label ?? ""), systemImage: moment.snapshot.trend?.symbol ?? "drop")
             } else if moment.age == .ageing, let r = moment.reading {
                 Label("\(r.display) الساعة \(Say.clock(r.date))", systemImage: "clock")
             } else { Label("لا قراءة حالية", systemImage: "drop") }
@@ -71,7 +71,7 @@ struct GlanceFace: View {
                     if moment.snapshot.lowAhead, let p = moment.snapshot.lowHour { Text("هبوط \(Say.percent(p))").font(Theme.fixed(12, .bold)) }
                     else if let next = moment.snapshot.inHalfHour { Text("بعد 30 د: \(next)").font(Theme.fixed(12)) }
                 } else if let r = moment.reading {
-                    Text(moment.age == .ageing ? "من \(Say.clock(r.date))" : "\(r.display) \(Say.clock(r.date))").font(Theme.fixed(12, .bold))
+                    Text(moment.age == .ageing ? "من \(Say.clock(r.date))" : "\(r.display) الساعة \(Say.clock(r.date))").font(Theme.fixed(12, .bold))
                 }
             }
             .lineLimit(1)
