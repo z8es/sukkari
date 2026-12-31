@@ -69,13 +69,16 @@ struct NowView: View {
                         .font(Theme.sans(15, .bold, relativeTo: .subheadline)).foregroundStyle(Theme.dose).frame(minHeight: 40)
                 }
             }
-            ProfileChart(readings: model.recent, forecast: reading == nil ? nil : model.forecast, doses: model.doses, now: now, span: ChartHours(rawValue: hours) ?? .three)
-                .frame(height: said.detail == nil ? chart : chart - 26)
-            HourTabs(chosen: ChartHours(rawValue: hours) ?? .three) { h in
-                UISelectionFeedbackGenerator().selectionChanged()
-                withAnimation(.snappy(duration: 0.25)) { hours = h.rawValue }
+            // The meal takes the chart's place too, so that its last button is on the screen.
+            if !hasCamera {
+                ProfileChart(readings: model.recent, forecast: reading == nil ? nil : model.forecast, doses: model.doses, now: now, span: ChartHours(rawValue: hours) ?? .three)
+                    .frame(height: said.detail == nil ? chart : chart - 26)
+                HourTabs(chosen: ChartHours(rawValue: hours) ?? .three) { h in
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    withAnimation(.snappy(duration: 0.25)) { hours = h.rawValue }
+                }
+                .padding(.vertical, -7)
             }
-            .padding(.vertical, -7)
             if hasCamera {
                 MealCard(now: now) { withAnimation(.snappy) { hasCamera = false } }
             } else {

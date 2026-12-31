@@ -188,7 +188,7 @@ struct RatioAdvice: Equatable {
             let new = (min(max(middle, old * 0.8), old * 1.2) * 2).rounded() / 2
             guard agree >= 0.7, abs(new / old - 1) >= 0.05 else { continue }
             // More insulin is never proposed from meals that already ended in lows.
-            if new < old, Double(some.filter(\.wentLow).count) / Double(some.count) >= 0.15 { continue }
+            if new < old, Double(some.filter(\.wentLow).count) / Double(some.count) > 0.1 { continue }
             return RatioAdvice(time: time, old: old, new: new, meals: some.count, endsHigher: some.filter { $0.end > $0.start + 20 }.count)
         }
         return nil

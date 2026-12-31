@@ -21,7 +21,7 @@ struct MealsSection: View {
     private func advice(_ a: RatioAdvice) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("جرّب معامل \(a.time?.label ?? "وجباتك"): \(Say.decimal(a.new)) بدل \(Say.decimal(a.old))").font(Theme.sans(18, .bold)).foregroundStyle(Theme.ink)
-            Text("من \(a.meals) وجبات بلا جرعات حولها. \(a.endsHigher) منها انتهت أعلى مما بدأت.").font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.soft)
+            Text("طلعت لك وحدة لكل \(Say.decimal(a.new)) غ تقريباً، من \(a.meals) وجبات بلا جرعات حولها.").font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.soft)
             Button { withAnimation { model.accept(a) } } label: { Text("اعتمد \(Say.decimal(a.new))").font(Theme.sans(17, .bold)).frame(maxWidth: .infinity, minHeight: 50) }.buttonStyle(Solid(color: Theme.dose))
         }
         .card()

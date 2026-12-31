@@ -157,4 +157,24 @@ final class ModelTests: XCTestCase {
         m.restore()
         XCTAssertEqual(m.doses.count, 1)
     }
+
+    /// The report becomes a PDF with something on it.
+    @MainActor func testTheReportPrints() throws {
+        let now = Date(), h = Demo.history(now: now, falling: false)
+        let url = try XCTUnwrap(ReportView.pdf(Report.make(span: .fortnight, readings: h.readings, tally: DoseTally.make(doses: h.doses, now: now), meals: [], now: now)))
+        XCTAssertGreaterThan(try Data(contentsOf: url).count, 20_000)
+        try? FileManager.default.copyItem(at: url, to: URL(fileURLWithPath: "/tmp/sukkari-report.pdf"))
+    }
+
+    /// A photographed meal keeps its dose, its second part waits, and another injection settles it.
+    func testAMealAndItsDose() throws {
+        let m = try model(), g = MealGuess(name: "برجر", carbs: 80, carbsLow: 60, carbsHigh: 95, fat: 40, protein: 30)
+        m.settings.meal.ratio = 10
+        XCTAssertEqual(m.plan(carbs: 80, fatty: true).units, 5)
+        m.log(g, carbs: 80, units: 5, later: 3, laterAfter: 90)
+        XCTAssertEqual(m.meals.first?.dose, m.doses.first?.id)
+        XCTAssertEqual(m.waitingMeal()?.later, 3)
+        m.store(Dose(date: Date().addingTimeInterval(30 * 60), units: 3))
+        XCTAssertNil(m.waitingMeal())
+    }
 }

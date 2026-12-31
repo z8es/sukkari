@@ -43,7 +43,7 @@ struct MealCard: View {
             if let image { Image(uiImage: image).resizable().scaledToFill() } else if lens.state == .ready { LensView(session: lens.session) } else { Theme.line.opacity(0.5) }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 236)
+        .frame(height: 290)
         .clipped()
         .contentShape(Rectangle())
         .onTapGesture { shoot() }

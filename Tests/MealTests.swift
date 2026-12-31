@@ -84,7 +84,7 @@ final class MealTests: XCTestCase {
         XCTAssertNil(advice((1...7).map { day($0, end: 112) }), "it fits already")
         XCTAssertNil(advice((1...4).map { day($0, end: 160) }), "too few")
         XCTAssertNil(advice((1...7).map { day($0, end: 160, extra: true) }), "another dose was at work")
-        XCTAssertNil(advice((1...7).map { day($0, end: 160, dip: $0 < 3 ? 62 : nil) }), "no more insulin where lows followed")
+        XCTAssertNil(advice((1...7).map { day($0, end: 160, dip: $0 < 2 ? 62 : nil) }), "no more insulin where lows followed")
         let less = try XCTUnwrap(advice((1...7).map { day($0, start: 150, end: 80) }))
         XCTAssertEqual(less.new, 12, "a fifth at most in one step")
     }
