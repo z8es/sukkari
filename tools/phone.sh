@@ -18,6 +18,7 @@ import json, sys
 d = json.load(sys.stdin)
 for k in ('CFBundleIdentifier', 'CFBundleShortVersionString', 'CFBundleVersion', 'MinimumOSVersion', 'DTXcode', 'DTSDKName', 'CFBundleIcons', 'UIDeviceFamily', 'ITSAppUsesNonExemptEncryption', 'UIBackgroundModes', 'NSExtension', 'UIAppFonts', 'UILaunchScreen'): print(' ', k, d.get(k))
 print('  texts:', [k for k in d if k.endswith('UsageDescription')])"
+    echo "  intents' data: $(ls "$part/Metadata.appintents" 2>/dev/null | tr '\n' ' ')"
     find "$part" -maxdepth 2 -name "extract.actionsdata" -exec python3 -c "
 import json, sys
 d = json.load(open(sys.argv[1])); print('  intents:', sorted(d.get('actions', {})))" {} \;
