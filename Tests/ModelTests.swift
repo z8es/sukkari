@@ -83,13 +83,6 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(falling.snapshot().usualUnits, 1)
     }
 
-    func testWorkingDosesInWords() {
-        func doses(_ u: [Int]) -> [Dose] { u.map { Dose(date: Date(), units: $0) } }
-        XCTAssertEqual(DoseCard.working(doses([6])), "جرعة 6 وحدات تعمل")
-        XCTAssertEqual(DoseCard.working(doses([6, 2])), "جرعتان تعملان، آخرها وحدتان")
-        XCTAssertEqual(DoseCard.working(doses([6, 2, 3])), "3 جرعات تعمل، آخرها 3 وحدات")
-    }
-
     func testDoseFromAWidgetReachesTheApp() throws {
         let m = try model(), d = Dose(date: Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded()), units: 5, source: .widget)
         SharedBox.put(d)

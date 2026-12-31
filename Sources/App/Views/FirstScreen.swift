@@ -100,17 +100,19 @@ struct Heading: View {
     }
 }
 
-/// What was taken today, one line each; touching a line opens it to correct or delete it.
+/// One dose of today: the units, the clock, and how long it still works.
 struct DoseLine: View {
     var units: Int
     var time: String
+    var left: String?
 
     var body: some View {
         HStack(spacing: 14) {
             DoseFlag(units: units, size: 28)
             Text(verbatim: time).font(Theme.sans(17, .medium)).foregroundStyle(Theme.ink)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.soft)
+            if let left { Text(verbatim: left).font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.dose) }
+            Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.soft)
         }
         .frame(height: 48)
         .contentShape(Rectangle())

@@ -163,7 +163,12 @@ struct DosesCard: View {
             Heading(title: "جرعات اليوم", note: t.today.shots == 0 ? nil : "\(Say.units(t.today.units, subject: true)) في \(Say.shots(t.today.shots))")
             ForEach(Array(today)) { d in
                 let shown = held?.id == d.id ? held! : d
-                Button { held = d } label: { DoseLine(units: shown.units, time: Say.clock(shown.date)) }
+                Button { held = d } label: {
+                    TimelineView(.everyMinute) { context in
+                        let left = shown.date.addingTimeInterval(Double(model.settings.rules.doseMinutes) * 60).timeIntervalSince(context.date)
+                        DoseLine(units: shown.units, time: Say.clock(shown.date), left: left > 0 ? "باقي " + Say.left(left) : nil)
+                    }
+                }
                     .buttonStyle(.plain)
                     .accessibilityLabel("عدّل جرعة \(Say.clock(d.date))")
                     .popover(isPresented: Binding(get: { held?.id == d.id }, set: { if !$0 { close() } })) {
