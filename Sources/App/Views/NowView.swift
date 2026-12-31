@@ -6,6 +6,8 @@ struct NowView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage("chartHours") private var hours = ChartHours.three.rawValue
     @State private var showsSettings = false
+    /// The page holds still while the wheel turns.
+    @State private var isTurning = false
 
     var body: some View {
         GeometryReader { space in
@@ -27,6 +29,7 @@ struct NowView: View {
                     .padding(.bottom, 24)
                 }
                 .scrollIndicators(.hidden)
+                .scrollDisabled(isTurning)
                 #if DEBUG
                 .task {
                     guard Demo.has("demo") else { return }
@@ -57,7 +60,7 @@ struct NowView: View {
             HoursPicker(hours: $hours)
             ProfileChart(readings: model.recent, forecast: reading == nil ? nil : model.forecast, doses: model.doses, doseMinutes: model.settings.rules.doseMinutes, now: now, span: ChartHours(rawValue: hours) ?? .three)
                 .frame(height: chart)
-            DoseCard(now: now)
+            DoseCard(now: now, isTurning: $isTurning)
         }
     }
 

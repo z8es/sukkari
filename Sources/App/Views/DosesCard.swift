@@ -241,18 +241,20 @@ struct DoseEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var dose: Dose
     @State private var asks = false
+    @State private var isTurning = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
                 Text("تعديل الجرعة").font(Theme.sans(20, .bold)).foregroundStyle(Theme.ink)
-                DoseDial(units: $dose.units).frame(width: 150, height: 150)
+                DoseDial(units: $dose.units, isTurning: $isTurning).frame(width: 150, height: 150)
                 DoseTimePicker(date: $dose.date, days: 92)
                 Button { model.change(dose); dismiss() } label: { Text("احفظ التعديل").font(Theme.sans(18, .bold)).frame(maxWidth: .infinity, minHeight: 52) }.buttonStyle(Solid(color: Theme.dose))
                 Button { asks = true } label: { Label("احذف الجرعة", systemImage: "trash").font(Theme.sans(17, .medium)).foregroundStyle(Theme.low).frame(maxWidth: .infinity, minHeight: 48) }.buttonStyle(Outline())
             }
             .padding(24)
         }
+        .scrollDisabled(isTurning)
         .confirmationDialog("تحذف هذه الجرعة؟", isPresented: $asks, titleVisibility: .visible) {
             Button("احذفها", role: .destructive) { model.remove(dose.id); dismiss() }
             Button("أبقها", role: .cancel) {}

@@ -10,12 +10,13 @@ struct DoseCard: View {
     @State private var repeated: Dose?
     @State private var glow = false
     let now: Date
+    var isTurning: Binding<Bool> = .constant(false)
 
     var body: some View {
         let active = model.activeDoses(at: now)
         VStack(spacing: 8) {
             HStack(spacing: 16) {
-                DoseDial(units: Binding(get: { units }, set: { units = $0; touched = true }))
+                DoseDial(units: Binding(get: { units }, set: { units = $0; touched = true }), isTurning: isTurning)
                     .frame(width: 124, height: 150)
                 VStack(alignment: .leading, spacing: 14) {
                     if let done = model.justLogged {

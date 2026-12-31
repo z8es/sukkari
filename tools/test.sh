@@ -11,6 +11,9 @@ mkdir -p build
 PROJECT=(-project Sukkari.xcodeproj -scheme $SCHEME -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO ARCHS=arm64)
 SHOWN="error:|warning: (var|unused|un)|Test Case.*(failed)|TouchTests.*passed|Executed|\*\* |learned from"
 
+# An Xcode before 27 does not know the page-sized widget.
+xcodebuild -version | grep -qE "Xcode (2[7-9]|[3-9][0-9])" || sed -i '' '/systemExtraLargePortrait/d' Sources/Widgets/DayWidgets.swift
+
 say "Compiling"
 xcodebuild build-for-testing "${PROJECT[@]}" -destination "generic/platform=iOS Simulator" > build/test.log 2>&1
 STATUS=$?
@@ -18,7 +21,11 @@ grep -E "$SHOWN" build/test.log | sort -u | tail -60
 [ $STATUS = 0 ] || exit $STATUS
 
 ready() {
-  ID=$(limit 90 xcrun simctl list devices available | grep -m1 "iPhone" | grep -oE "[0-9A-F-]{36}") && [ -n "$ID" ] || return 1
+  # SIM_OS and SIM_NAME, as in "iOS-18-6" and "iPhone 16 Pro", or else the first iPhone there is.
+  ID=$(limit 90 xcrun simctl list -j devices available | python3 -c '
+import json, sys
+all = [(k, x) for k, v in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in k for x in v if x["name"].startswith("iPhone")]
+print(([x["udid"] for k, x in all if sys.argv[1] in k and x["name"] == sys.argv[2]] + [x["udid"] for k, x in all] + [""])[0])' "${SIM_OS:-none}" "${SIM_NAME:-none}") && [ -n "$ID" ] || return 1
   limit 90 xcrun simctl boot "$ID" >/dev/null 2>&1
   limit 240 xcrun simctl bootstatus "$ID" -b > build/boot.log 2>&1
 }

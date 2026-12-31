@@ -14,12 +14,14 @@ struct SukkariApp: App {
         Self.dress()
     }
 
+    /// Unit tests run inside the app; it stays blank for them.
+    private static let isTested = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     private static func make() -> AppModel {
-        let info = ProcessInfo.processInfo
         #if DEBUG
-        if info.arguments.contains("-demo") { return Demo.model() }
+        if Demo.has("demo") { return Demo.model() }
         #endif
-        if info.environment["XCTestConfigurationFilePath"] != nil {
+        if isTested {
             return AppModel(defaults: UserDefaults(suiteName: "tests")!, database: try! Database(url: nil), live: false)
         }
         return AppModel()
@@ -35,11 +37,13 @@ struct SukkariApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environmentObject(model)
-                .app()
-                .onOpenURL { model.open($0) }
-                .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) { Button("حسناً") {} }
+            if Self.isTested { Color.clear } else {
+                RootView()
+                    .environmentObject(model)
+                    .app()
+                    .onOpenURL { model.open($0) }
+                    .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) { Button("حسناً") {} }
+            }
         }
         .onChange(of: phase) { _, new in
             if new == .active { model.appeared() }

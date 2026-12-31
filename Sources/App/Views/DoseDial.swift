@@ -6,6 +6,9 @@ import AudioToolbox
 struct DoseDial: View {
     @Binding var units: Int
     var range: ClosedRange<Int> = DosePad.range
+    /// True while a finger turns it, so that the page around it can hold still.
+    @Binding var isTurning: Bool
+    @GestureState private var isHeld = false
 
     @State private var position: Double
     @State private var base: Double?
@@ -17,8 +20,9 @@ struct DoseDial: View {
     private let notch = 30.0
     private let row = 46.0
 
-    init(units: Binding<Int>, range: ClosedRange<Int> = DosePad.range) {
+    init(units: Binding<Int>, range: ClosedRange<Int> = DosePad.range, isTurning: Binding<Bool> = .constant(false)) {
         _units = units
+        _isTurning = isTurning
         self.range = range
         _position = State(initialValue: Double(units.wrappedValue))
     }
@@ -63,6 +67,11 @@ struct DoseDial: View {
             guard coast == nil else { return }
             if tap.location.y < 48 { nudge(-1) } else if tap.location.y > 100 { nudge(1) }
         })
+        .onChange(of: isHeld) { _, held in
+            isTurning = held
+            // The system took the finger away before it was lifted: rest on the number that is showing.
+            if !held, base != nil { base = nil; withAnimation(.snappy(duration: 0.16)) { position = Double(units) } }
+        }
         .onChange(of: units) { _, new in
             if base == nil, coast == nil, Int(position.rounded()) != new { withAnimation(.snappy(duration: 0.22)) { position = Double(new) } }
         }
@@ -89,6 +98,7 @@ struct DoseDial: View {
 
     private var drag: some Gesture {
         DragGesture(minimumDistance: 3)
+            .updating($isHeld) { _, held, _ in held = true }
             .onChanged { g in
                 if base == nil {
                     coast?.cancel()
