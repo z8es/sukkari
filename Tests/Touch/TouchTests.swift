@@ -242,6 +242,7 @@ final class TouchTests: XCTestCase {
         for n in 1...8 {
             let words = n % 2 == 0 ? "طيب شكرا \(n)" : "أكلت قبل نصف ساعة صحن رز مع دجاج وسلطة وكوب عصير برتقال صغير \(n)"
             field.tap()
+            if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { print("TouchTests message \(n) passed over: a second tap for the keyboard"); field.tap(); sleep(1) }
             field.typeText(words)
             if n <= 2 { shoot("28-typed-\(n)") }
             let from = Date()
