@@ -192,7 +192,7 @@ final class AppModel: ObservableObject {
         refreshAlmanac()
         if isLive, personalIsOld(48) { learn() }
         if isLive { coach.reviewIfDue() }
-        if live { cloud.touch() }
+        if live { cloud.touch(); coach.resume() }
     }
 
     private func judge(after known: Date) {
@@ -330,7 +330,7 @@ final class AppModel: ObservableObject {
         analyse()
         syncHealth()
         coach.reviewIfDue()
-        if live { cloud.touch(changed: true) }
+        if live { cloud.touch(changed: true); coach.resume() }
     }
 
     func findNewSensor() { link.findNewSensor() }

@@ -1,6 +1,13 @@
 import Foundation
 import UIKit
 
+/// Time to finish something after the app has left the screen. iOS closes an app that keeps the time it was lent, so it is given back when it runs out.
+final class Hold {
+    private var id = UIBackgroundTaskIdentifier.invalid
+    init(_ name: String) { id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in self?.end() } }
+    func end() { guard id != .invalid else { return }; UIApplication.shared.endBackgroundTask(id); id = .invalid }
+}
+
 /// The phone's side of the link: keeps the server's copy up to date, brings what Claude wrote, and wakes him on the person's own subscription.
 /// The alarms never wait for any of it.
 final class CloudLink: ObservableObject {
@@ -47,16 +54,34 @@ final class CloudLink: ObservableObject {
     private var isSyncing = false, wantsAgain = false
     private var meals: [String: CheckedContinuation<MealGuess, Error>] = [:]
     private var waitsUntil = Date.distantPast
+    /// Messages whose answer is still to come, oldest first. Gone when the app is closed: then any answer will do.
+    private var awaited: [String] = []
     private var beat: Task<Void, Never>?
 
     static var isAvailable: Bool { place != nil }
     var isOn: Bool { model.settings.cloud && Self.isAvailable }
-    var canWake: Bool { isOn && hasTask }
+    var canWake: Bool {
+        #if DEBUG
+        if Self.pretends { return true }
+        #endif
+        return isOn && hasTask
+    }
 
     init(model: AppModel) { self.model = model }
 
     #if DEBUG
     func pretend() { pair = Pair(code: "K7QM-4XRP", connected: false, url: "https://example.vercel.app/mcp") }
+
+    /// For the touch tests: messages get an invented answer and a wish, without a server.
+    static var pretends: Bool { Demo.has("talk") }
+    @MainActor private func answerInvented() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            model.coach.hear(Demo.answer, title: "رد", at: Date())
+            model.coach.want(.remember("ملاحظة للتجربة"), why: nil, from: UUID().uuidString)
+            model.coach.want(.logSugar(grams: 15, minutesAgo: 5), why: "اقتراح للتجربة", from: UUID().uuidString)
+        }
+    }
     #endif
 
     // MARK: On and off
@@ -169,11 +194,20 @@ final class CloudLink: ObservableObject {
         guard isOn else { return }
         if isSyncing { wantsAgain = true; return }
         isSyncing = true
-        let hold = UIApplication.shared.beginBackgroundTask(withName: "link")
+        let hold = Hold("link")
         Task { @MainActor in
-            defer { isSyncing = false; UIApplication.shared.endBackgroundTask(hold); if wantsAgain { wantsAgain = false; sync() } }
+            defer { isSyncing = false; hold.end(); if wantsAgain { wantsAgain = false; sync() } }
             do { try await claimIfNeeded(); try await exchange() } catch { if UIApplication.shared.applicationState == .active, waitsUntil > Date() { say(error) } }
         }
+    }
+
+    /// Only asks for what is new. The whole exchange gathers three months of lists, too much for every few seconds on the thread that draws.
+    @MainActor private func look() async {
+        guard isOn, !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false; if wantsAgain { wantsAgain = false; sync() } }
+        guard let d = try? await post("/app/sync", ["after": defaults.integer(forKey: Key.after)]), let a = try? JSONDecoder().decode(Answer.self, from: d) else { return }
+        receive(a)
     }
 
     @MainActor private func exchange(saying: [[String: Any]] = [], done: [[String: Any]] = []) async throws {
@@ -237,8 +271,10 @@ final class CloudLink: ObservableObject {
         for m in a.messages where m.n > defaults.integer(forKey: Key.after) {
             defaults.set(m.n, forKey: Key.after)
             if m.kind == "meal" { if let id = m.reply_to, let c = meals.removeValue(forKey: id) { if let g = m.body { c.resume(returning: g.tidy) } else { c.resume(throwing: Failure.slow) } } } else {
-                waitsUntil = meals.isEmpty ? .distantPast : waitsUntil
-                model.coach.hear(m.text, title: m.title, at: Date(timeIntervalSince1970: m.t))
+                // An answer settles its own message and those before it. A word about something else leaves the waiting as it is.
+                if let to = m.reply_to, let i = awaited.firstIndex(of: to) { awaited.removeFirst(i + 1) } else if m.reply_to == nil { awaited = [] }
+                if awaited.isEmpty, meals.isEmpty { waitsUntil = .distantPast }
+                model.coach.hear(m.text, title: m.title, at: Date(timeIntervalSince1970: m.t), settles: awaited.isEmpty)
             }
         }
         for w in a.actions {
@@ -270,15 +306,45 @@ final class CloudLink: ObservableObject {
         } catch is URLError { throw Failure.offline }
     }
 
+    /// A message he wrote, kept until Claude has been woken for it: closing the app in between must not lose it.
+    private struct Unsent: Codable, Equatable { var id: String; var text: String; var at: Date }
+    private var unsent: [Unsent] {
+        get { ((defaults.data(forKey: Key.asked)).flatMap { try? JSONDecoder().decode([Unsent].self, from: $0) } ?? []).filter { $0.at.timeIntervalSinceNow > -3600 } }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.asked) }
+    }
+    var hasUnsent: Bool { !unsent.isEmpty }
+    func keep(_ text: String) { unsent.append(Unsent(id: UUID().uuidString, text: String(text.prefix(4000)), at: Date())) }
+    func dropUnsent() { unsent = [] }
+
+    /// Sends what was kept and wakes Claude once for all of it. The server knows a message it has seen by its number, so sending twice is safe.
+    @MainActor func deliver() async throws {
+        let some = Array(unsent.prefix(4))
+        guard !some.isEmpty else { return }
+        #if DEBUG
+        if Self.pretends { unsent = []; answerInvented(); return }
+        #endif
+        let hold = Hold("say")
+        defer { hold.end() }
+        try await claimIfNeeded()
+        try await exchange(saying: some.map { ["id": $0.id, "text": $0.text, "kind": "chat"] })
+        try await wake()
+        unsent.removeAll { u in some.contains { $0.id == u.id } }
+        awaited += some.map(\.id)
+        waitForAnswer(until: Date().addingTimeInterval(8 * 60))
+    }
+
+    @MainActor func waitForAnswer(until: Date) { waitsUntil = max(waitsUntil, until); listen() }
+
     /// Says something and waits for the answer: every few seconds while the app is open, with each reading when it is not.
     @MainActor func ask(_ text: String, kind: String = "chat", jpeg: Data? = nil, id: String = UUID().uuidString) async throws {
         var m: [String: Any] = ["id": id, "text": String(text.prefix(4000)), "kind": kind]
         if let jpeg { m["photo"] = jpeg.base64EncodedString() }
+        let hold = Hold("ask")
+        defer { hold.end() }
         try await claimIfNeeded()
         try await exchange(saying: [m])
         try await wake()
-        waitsUntil = Date().addingTimeInterval(8 * 60)
-        listen()
+        waitForAnswer(until: Date().addingTimeInterval(8 * 60))
     }
 
     @MainActor func meal(_ jpeg: Data?, words: String) async throws -> MealGuess {
@@ -298,14 +364,15 @@ final class CloudLink: ObservableObject {
         beat = Task { @MainActor in
             while waitsUntil > Date() {
                 try? await Task.sleep(for: .seconds(3))
-                if UIApplication.shared.applicationState == .active { sync() }
+                if UIApplication.shared.applicationState == .active { await look() }
             }
             beat = nil
+            sync()
         }
     }
 
     var isWaiting: Bool { waitsUntil > Date() }
-    func stopWaiting() { waitsUntil = .distantPast }
+    func stopWaiting() { waitsUntil = .distantPast; awaited = [] }
 
     /// Something worth a second look. At most every 40 minutes and twelve times a day, since each one uses the person's plan.
     func watch(_ what: String, kind: String = "watch") {
@@ -314,8 +381,7 @@ final class CloudLink: ObservableObject {
         let wakes = defaults.object(forKey: Key.wakes) as? [Double] ?? [0, 0], count = wakes[0] == today ? wakes[1] : 0
         guard count < 12, now.timeIntervalSince(defaults.object(forKey: Key.lastWatch) as? Date ?? .distantPast) > 40 * 60 else { return }
         defaults.set([today, count + 1], forKey: Key.wakes); defaults.set(now, forKey: Key.lastWatch)
-        let hold = UIApplication.shared.beginBackgroundTask(withName: "watch")
-        Task { @MainActor in try? await ask(what, kind: kind); UIApplication.shared.endBackgroundTask(hold) }
+        Task { @MainActor in try? await ask(what, kind: kind) }
     }
 
     /// What the scheduled task is told. Copied from the link's page.

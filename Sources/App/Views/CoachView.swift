@@ -3,9 +3,8 @@ import SwiftUI
 struct CoachView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var coach: Coach
-    @State private var question = ""
     @State private var key = ""
-    @FocusState private var typing: Bool
+    @State private var shown = 30
     @State private var showsLink = false
 
     private static let starters = ["كيف كانت ليلتي؟", "ما سبب آخر ارتفاع؟", "حلّل أسبوعي", "هل معاملي مضبوط؟"]
@@ -74,11 +73,13 @@ struct CoachView: View {
 
     // MARK: Conversation
 
+    /// A plain stack of the latest messages. A lazy one guesses the heights it has not drawn, and scrolling to its end while the keyboard
+    /// leaves and a row comes can send it round in circles until the app is closed.
     private var talk: some View {
         VStack(spacing: 0) {
             ScrollViewReader { scroll in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 18) {
                         if coach.lines.isEmpty, coach.writing.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
                                 Title("اسأل عن بياناتك")
@@ -88,10 +89,13 @@ struct CoachView: View {
                             }
                             .padding(.top, 24)
                         }
-                        ForEach(coach.lines) { line($0.text, fromUser: $0.fromUser, date: $0.date) }
+                        if coach.lines.count > shown {
+                            Button { shown += 30 } label: { Text("رسائل أقدم").font(Theme.sans(16, .medium)).frame(maxWidth: .infinity, minHeight: 46) }.buttonStyle(Outline())
+                        }
+                        ForEach(coach.lines.suffix(shown)) { Line(text: $0.text, fromUser: $0.fromUser, date: $0.date) }
                         if coach.isWaiting { HStack(spacing: 10) { ProgressView(); Text("وصلت Claude. الرد غالباً خلال نصف دقيقة، ويصلك إشعار به.").font(Theme.sans(16)).foregroundStyle(Theme.soft) } }
                         if coach.isBusy {
-                            if coach.writing.isEmpty { HStack(spacing: 10) { ProgressView(); Text("يقرأ بياناتك").font(Theme.sans(16)).foregroundStyle(Theme.soft) } } else { line(coach.writing, fromUser: false, date: nil) }
+                            if coach.writing.isEmpty { HStack(spacing: 10) { ProgressView(); Text("يقرأ بياناتك").font(Theme.sans(16)).foregroundStyle(Theme.soft) } } else { Line(text: coach.writing, fromUser: false, date: nil) }
                         }
                         ForEach(coach.asks) { a in
                             VStack(alignment: .leading, spacing: 10) {
@@ -104,40 +108,64 @@ struct CoachView: View {
                             }
                             .card()
                         }
-                        if let p = coach.problem { Label(p, systemImage: "exclamationmark.triangle").font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.low) }
+                        if let p = coach.problem {
+                            Label(p, systemImage: "exclamationmark.triangle").font(Theme.sans(15, relativeTo: .subheadline)).foregroundStyle(Theme.low)
+                            if coach.canRetry { Button { coach.send() } label: { Text("أعد الإرسال").font(Theme.sans(17, .bold)).frame(maxWidth: .infinity, minHeight: 48) }.buttonStyle(Solid(color: Theme.dose)) }
+                        }
                         Color.clear.frame(height: 1).id("end")
                     }
                     .padding(.horizontal, 20).padding(.vertical, 14)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .onAppear { scroll.scrollTo("end") }
-                .onChange(of: coach.lines.count) { withAnimation { scroll.scrollTo("end") } }
-                .onChange(of: coach.writing.count / 60) { scroll.scrollTo("end") }
+                .onAppear { scroll.scrollTo("end", anchor: .bottom) }
+                .onChange(of: coach.lines.count) { scroll.scrollTo("end", anchor: .bottom) }
+                .onChange(of: coach.asks.count) { scroll.scrollTo("end", anchor: .bottom) }
+                .onChange(of: coach.writing.count / 60) { scroll.scrollTo("end", anchor: .bottom) }
             }
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField("اكتب سؤالك", text: $question, axis: .vertical).lineLimit(1...5).focused($typing).font(Theme.sans(17))
-                    .padding(.horizontal, 14).padding(.vertical, 11).background(Theme.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line))
-                Button {
-                    if coach.isBusy { coach.stop() } else { coach.ask(question); question = ""; typing = false }
-                } label: { Image(systemName: coach.isBusy ? "stop.fill" : "arrow.up").font(.system(size: 18, weight: .bold)).frame(width: 46, height: 46) }
-                    .buttonStyle(Solid(color: Theme.dose))
-                    .disabled(!coach.isBusy && question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityLabel(coach.isBusy ? "إيقاف" : "إرسال")
-            }
-            .padding(.horizontal, 16).padding(.vertical, 10)
+            Writer(coach: coach)
         }
     }
+}
 
-    private func line(_ text: String, fromUser: Bool, date: Date?) -> some View {
+/// The box he writes in. On its own, so that a letter typed draws this line again and not the whole conversation.
+private struct Writer: View {
+    @ObservedObject var coach: Coach
+    @State private var question = ""
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            TextField("اكتب سؤالك", text: $question, axis: .vertical).lineLimit(1...5).focused($typing).font(Theme.sans(17)).accessibilityIdentifier("ask")
+                .padding(.horizontal, 14).padding(.vertical, 11).background(Theme.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line))
+            Button {
+                if coach.isBusy { coach.stop(); return }
+                let q = question
+                typing = false
+                question = ""
+                coach.ask(q)
+            } label: { Image(systemName: coach.isBusy ? "stop.fill" : "arrow.up").font(.system(size: 18, weight: .bold)).frame(width: 46, height: 46) }
+                .buttonStyle(Solid(color: Theme.dose))
+                .disabled(!coach.isBusy && question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel(coach.isBusy ? "إيقاف" : "إرسال")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+    }
+}
+
+/// One message. A long press copies it.
+private struct Line: View {
+    let text: String, fromUser: Bool, date: Date?
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(text)
                 .font(Theme.sans(17, fromUser ? .medium : .regular))
                 .foregroundStyle(Theme.ink)
                 .lineSpacing(5)
-                .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(fromUser ? 14 : 0)
                 .background(fromUser ? Theme.dose.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contextMenu { Button { UIPasteboard.general.string = text } label: { Label("انسخ", systemImage: "doc.on.doc") } }
             if let date, !fromUser { Text(Say.line(Say.day(date) + "،", Say.clock(date))).font(Theme.sans(12, relativeTo: .caption2)).foregroundStyle(Theme.soft) }
         }
     }

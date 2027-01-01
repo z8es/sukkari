@@ -230,4 +230,27 @@ final class TouchTests: XCTestCase {
         shoot("27-sorted")
         XCTAssertNotEqual(button("ضغط على الحساس").label, name, "the next one to sort moves up")
     }
+
+    /// Writing to Claude again and again, with long answers, the keyboard and wishes coming and going: the screen must keep up.
+    func testWritingToClaude() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-talk"]
+        app.launch()
+        let field = app.descendants(matching: .any)["ask"].firstMatch, send = app.buttons["إرسال"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 240))
+        for n in 1...8 {
+            let words = n % 2 == 0 ? "طيب شكرا \(n)" : "أكلت قبل نصف ساعة صحن رز مع دجاج وسلطة وكوب عصير برتقال صغير \(n)"
+            field.tap()
+            field.typeText(words)
+            if n <= 2 { shoot("28-typed-\(n)") }
+            let from = Date()
+            send.tap()
+            XCTAssertTrue(text(words).waitForExistence(timeout: 15), "message \(n) is shown")
+            XCTAssertTrue(button("نفّذ").waitForExistence(timeout: 20), "the answer to \(n) came with its wish")
+            print("TouchTests message \(n) passed in \(Date().timeIntervalSince(from)) s")
+            if n <= 2 || n == 8 { shoot("29-answered-\(n)") }
+            button("لا").exists ? button("لا").tap() : ()
+            XCTAssertTrue(send.isHittable)
+        }
+    }
 }

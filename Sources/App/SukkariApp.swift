@@ -48,6 +48,7 @@ struct SukkariApp: App {
             }
         }
         .onChange(of: phase) { _, new in
+            StallWatch.shared.watch(new == .active)
             if new == .active { model.appeared() }
         }
     }

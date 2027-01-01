@@ -52,14 +52,10 @@ final class Coach: ObservableObject {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !isBusy else { return }
         if model.cloud.canWake {
+            StallWatch.shared.note("sending a message")
+            model.cloud.keep(q)
             add(q, fromUser: true)
-            problem = nil
-            isWaiting = true
-            Task { @MainActor in
-                do { try await model.cloud.ask(q) } catch { isWaiting = false; problem = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription; return }
-                try? await Task.sleep(for: .seconds(8 * 60))
-                if isWaiting { isWaiting = false; problem = CloudLink.Failure.slow.errorDescription }
-            }
+            send()
             return
         }
         guard let key = Keychain.read(Self.keyName) else { hasKey = false; return }
@@ -71,11 +67,54 @@ final class Coach: ObservableObject {
         run(key, talk, notify: false)
     }
 
-    func stop() { job?.cancel(); isWaiting = false; model.cloud.stopWaiting() }
+    /// Sends what he wrote and has not gone yet.
+    func send() {
+        guard !isSending, model.cloud.hasUnsent else { return }
+        isSending = true
+        problem = nil
+        isWaiting = true
+        Task { @MainActor in
+            defer { isSending = false }
+            do { while model.cloud.hasUnsent { try await model.cloud.deliver() } } catch {
+                isWaiting = false
+                problem = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                return
+            }
+            giveUp(after: 8 * 60)
+        }
+    }
+    private var isSending = false
+    private var patience: Task<Void, Never>?
+    /// The last message did not get through and can be sent again with a press.
+    var canRetry: Bool { problem != nil && !isSending && model.cloud.hasUnsent }
+
+    private func giveUp(after seconds: TimeInterval) {
+        patience?.cancel()
+        patience = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard let self, !Task.isCancelled, self.isWaiting else { return }
+            self.isWaiting = false
+            self.problem = CloudLink.Failure.slow.errorDescription
+        }
+    }
+
+    /// The app was closed or left between a message and its answer: pick it up again.
+    func resume() {
+        guard model.cloud.canWake, !isSending else { return }
+        if model.cloud.hasUnsent { send(); return }
+        guard !isWaiting, let last = lines.last, last.fromUser else { return }
+        let left = 8 * 60 + last.date.timeIntervalSinceNow
+        guard left > 0 else { return }
+        isWaiting = true
+        MainActor.assumeIsolated { model.cloud.waitForAnswer(until: Date().addingTimeInterval(left)) }
+        giveUp(after: left)
+    }
+
+    func stop() { job?.cancel(); isWaiting = false; model.cloud.dropUnsent(); model.cloud.stopWaiting() }
 
     /// Something Claude wrote over the link.
-    @MainActor func hear(_ text: String, title: String?, at date: Date) {
-        isWaiting = false
+    @MainActor func hear(_ text: String, title: String?, at date: Date, settles: Bool = true) {
+        if settles { isWaiting = false }
         problem = nil
         add(title.map { $0 + "\n" + text } ?? text, fromUser: false)
         if UIApplication.shared.applicationState != .active || model.tab != .coach { model.notifier.note(title: title ?? "رسالة من Claude", body: String(text.prefix(220))) }
@@ -349,6 +388,7 @@ enum CoachBrief {
                                  "below_70_pct_14_days_with_nothing_left_out": r(m.rawBelow * 100),
                                  "newest_first": m.lows.prefix(40).map { "\(short.string(from: $0.start)) lowest \($0.lowest), \($0.minutes) min, shape \($0.looksPressed ? "steep and back" : "slow"), he says \($0.isPressed.map { $0 ? "pressure" : "real" } ?? "nothing yet")" }] as [String: Any]
         }
+        if !StallWatch.kept.isEmpty { d["app_froze"] = StallWatch.kept }
         let k = m.settings.meal
         d["his_numbers"] = ["grams_per_unit": k.ratio, "grams_per_unit_morning_midday_evening_night": k.byTime, "mgdl_per_unit": k.drop, "target": k.target, "most_units": k.mostUnits,
                             "fatty_meal_percent_now": k.nowShare, "rest_after_minutes": k.laterAfter, "zero_means": "not set"] as [String: Any]
