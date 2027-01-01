@@ -24,9 +24,16 @@ enum Demo {
             try! db.save(Database.ChatLine(id: "1", date: Date().addingTimeInterval(-120), fromUser: true, text: "كيف كانت ليلتي؟"))
             try! db.save(Database.ChatLine(id: "2", date: Date().addingTimeInterval(-60), fromUser: false, text: "ليلتك كانت مستقرة في أغلبها بين 88 و131. نزلت مرة واحدة إلى 67 قرب 4:10 ص وعدت فوق 80 خلال 20 دقيقة.\n\nالنزول جاء بعد جرعتين متقاربتين، 8 وحدات ثم 3 بعدها بساعة وربع. تكرر هذا في 5 من آخر 14 ليلة، ويستحق أن تعرضه على طبيبك."))
         }
+        if has("talk") {
+            for i in 0..<18 {
+                let at = Date().addingTimeInterval(-Double(40 - i * 2) * 600)
+                try! db.save(Database.ChatLine(id: "q\(i)", date: at, fromUser: true, text: i % 3 == 0 ? "حلّل ما حدث بعد الغداء" : "طيب"))
+                try! db.save(Database.ChatLine(id: "a\(i)", date: at.addingTimeInterval(30), fromUser: false, text: answer))
+            }
+        }
         let m = AppModel(defaults: defaults, database: db, live: false)
         if has("insights") { m.tab = .insights }
-        if has("coach") || has("chat") { m.tab = .coach }
+        if has("coach") || has("chat") || has("talk") { m.tab = .coach }
         if has("chat") { m.coach.pretendKey() }
         if has("logged") { m.log(units: 7) }
         if has("muted") { m.pretendMuted() }
@@ -63,6 +70,9 @@ enum Demo {
         m.analyse()
         return m
     }
+
+    /// As long as a real one: several paragraphs of Arabic with numbers among them.
+    static let answer = "قراءاتك بعد الغداء بقيت بين 96 و158. الصعود بدأ بعد نصف ساعة، ووصل أعلاه عند 158 بعد ساعة وربع، ثم رجع ببطء.\n\nالجرعة 8 وحدات مضى عليها ساعة، وباقي من عملها ساعتان. المسجل 75 غ، وهي قريبة من 80 غ التي تغطيها الجرعة حسب معاملك.\n\nأتوقعك حول 120 بعد نصف ساعة و110 بعد ساعة، وهذا تقدير من 3 وجبات مشابهة فقط.\n\nراقب القراءة كل ربع ساعة، وإذا نزلت بسرعة فافتح التطبيق."
 
     static let meal = MealGuess(name: "برجر وبطاطس", items: [.init(name: "خبز البرجر", carbs: 30), .init(name: "بطاطس", carbs: 45)], carbs: 75, carbsLow: 60, carbsHigh: 95, fat: 42, protein: 32, sure: .medium, note: "الصوص غير محسوب بدقة.")
 

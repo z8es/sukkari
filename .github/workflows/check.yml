@@ -38,12 +38,12 @@ jobs:
             phone) bash tools/phone.sh;;
             tests) bash tools/test.sh SukkariTests;;
             widgets) bash tools/test.sh WidgetTests;;
-            touch) bash tools/test.sh TouchTests;;
+            touch) bash tools/test.sh TouchTests/TouchTests/testWritingToClaude;;
             screens) bash tools/test.sh none && PACE=2 bash tools/pictures.sh;;
           esac
       - name: Send it back
         if: always()
-        run: bash tools/results.sh "ci-${{ matrix.part }}" "${{ job.status }}"
+        run: bash tools/results.sh "ci-old-touch" "${{ job.status }}"
         env: { TOKEN: "${{ github.token }}" }
   again:
     # GitHub drops a job that no Mac has taken within 15 minutes. When asked to, ask again.

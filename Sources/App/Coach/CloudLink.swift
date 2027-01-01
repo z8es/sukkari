@@ -51,12 +51,28 @@ final class CloudLink: ObservableObject {
 
     static var isAvailable: Bool { place != nil }
     var isOn: Bool { model.settings.cloud && Self.isAvailable }
-    var canWake: Bool { isOn && hasTask }
+    var canWake: Bool {
+        #if DEBUG
+        if Self.pretends { return true }
+        #endif
+        return isOn && hasTask
+    }
 
     init(model: AppModel) { self.model = model }
 
     #if DEBUG
     func pretend() { pair = Pair(code: "K7QM-4XRP", connected: false, url: "https://example.vercel.app/mcp") }
+
+    /// For the touch tests: messages get an invented answer and a wish, without a server.
+    static var pretends: Bool { Demo.has("talk") }
+    @MainActor private func answerInvented() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            model.coach.hear(Demo.answer, title: "رد", at: Date())
+            model.coach.want(.remember("ملاحظة للتجربة"), why: nil, from: UUID().uuidString)
+            model.coach.want(.logSugar(grams: 15, minutesAgo: 5), why: "اقتراح للتجربة", from: UUID().uuidString)
+        }
+    }
     #endif
 
     // MARK: On and off
@@ -272,6 +288,9 @@ final class CloudLink: ObservableObject {
 
     /// Says something and waits for the answer: every few seconds while the app is open, with each reading when it is not.
     @MainActor func ask(_ text: String, kind: String = "chat", jpeg: Data? = nil, id: String = UUID().uuidString) async throws {
+        #if DEBUG
+        if Self.pretends { answerInvented(); return }
+        #endif
         var m: [String: Any] = ["id": id, "text": String(text.prefix(4000)), "kind": kind]
         if let jpeg { m["photo"] = jpeg.base64EncodedString() }
         try await claimIfNeeded()

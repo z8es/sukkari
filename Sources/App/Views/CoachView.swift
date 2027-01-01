@@ -115,7 +115,7 @@ struct CoachView: View {
                 .onChange(of: coach.writing.count / 60) { scroll.scrollTo("end") }
             }
             HStack(alignment: .bottom, spacing: 10) {
-                TextField("اكتب سؤالك", text: $question, axis: .vertical).lineLimit(1...5).focused($typing).font(Theme.sans(17))
+                TextField("اكتب سؤالك", text: $question, axis: .vertical).lineLimit(1...5).focused($typing).font(Theme.sans(17)).accessibilityIdentifier("ask")
                     .padding(.horizontal, 14).padding(.vertical, 11).background(Theme.card, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line))
                 Button {
                     if coach.isBusy { coach.stop() } else { coach.ask(question); question = ""; typing = false }

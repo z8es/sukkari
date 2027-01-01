@@ -43,7 +43,7 @@ struct LinkView: View {
                             Button { save() } label: { Text("احفظ المهمة").font(Theme.sans(18, .bold)) }
                             if let p = link.taskProblem { Text(p).foregroundStyle(Theme.low) }
                         }
-                    } header: { Text("3. المهمة التي توقظ Claude") } footer: { Text("من claude.ai/code/routines: مهمة جديدة بهذا النص، ومعها موصل سكري فقط، ومشغّلها API. الرابط والرمز يُحفظان في سلسلة مفاتيح الآيفون فقط، وكل رد يُحسب من استخدام اشتراكك.") }
+                    } header: { Text("3. المهمة التي توقظ Claude") } footer: { Text("من موقع Claude افتح Code ثم Routines: مهمة جديدة بهذا النص، ومعها موصل سكري فقط، ومشغّلها API. الرابط والرمز يُحفظان في سلسلة مفاتيح الآيفون فقط، وكل رد يُحسب من استخدام اشتراكك.") }
                 }
             }
             .textCase(nil)
