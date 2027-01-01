@@ -50,7 +50,7 @@ run() {
 }
 WORST=0
 [ "${1:-}" = none ] && exit 0
-for part in ${1:-SukkariTests WidgetTests}; do
+for part in ${*:-SukkariTests WidgetTests}; do
   say "$part"; FROM=$(wc -l < build/test.log)
   run "${LIMIT:-2400}" xcodebuild test-without-building "${PROJECT[@]}" -destination "id=$ID" -parallel-testing-enabled NO -only-testing:"$part" || WORST=$?
   tail -n +"$((FROM + 1))" build/test.log | grep -E "$SHOWN|PictureTests.*passed"
