@@ -117,7 +117,7 @@ struct CoachView: View {
                     .padding(.horizontal, 20).padding(.vertical, 14)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .onAppear { scroll.scrollTo("end", anchor: .bottom) }
+                .defaultScrollAnchor(coach.lines.isEmpty ? .top : .bottom)
                 .onChange(of: coach.lines.count) { scroll.scrollTo("end", anchor: .bottom) }
                 .onChange(of: coach.asks.count) { scroll.scrollTo("end", anchor: .bottom) }
                 .onChange(of: coach.writing.count / 60) { scroll.scrollTo("end", anchor: .bottom) }

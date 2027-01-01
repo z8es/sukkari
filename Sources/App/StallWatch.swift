@@ -20,7 +20,7 @@ final class StallWatch {
             guard on else { return }
             let t = DispatchSource.makeTimerSource(queue: self.queue)
             t.schedule(deadline: .now() + 1, repeating: 1)
-            t.setEventHandler { [weak self] in self?.tick() }
+            t.setEventHandler { self.tick() }
             self.timer = t
             t.resume()
         }

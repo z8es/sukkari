@@ -238,6 +238,7 @@ final class TouchTests: XCTestCase {
         app.launch()
         let field = app.descendants(matching: .any)["ask"].firstMatch, send = app.buttons["إرسال"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 240))
+        shoot("28-opened")
         for n in 1...8 {
             let words = n % 2 == 0 ? "طيب شكرا \(n)" : "أكلت قبل نصف ساعة صحن رز مع دجاج وسلطة وكوب عصير برتقال صغير \(n)"
             field.tap()
@@ -252,5 +253,36 @@ final class TouchTests: XCTestCase {
             button("لا").exists ? button("لا").tap() : ()
             XCTAssertTrue(send.isHittable)
         }
+    }
+
+    /// The same with everything at once: an answer landing while he types, wishes left standing, the page scrolled away, the app left and opened again.
+    func testWritingWhileThingsHappen() {
+        app.terminate()
+        app.launchArguments = ["-demo", "-talk"]
+        app.launch()
+        let field = app.descendants(matching: .any)["ask"].firstMatch, send = app.buttons["إرسال"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 240))
+        for n in 1...6 {
+            field.tap()
+            field.typeText("أكلت قبل نصف ساعة صحن رز مع دجاج وسلطة \(n)")
+            send.tap()
+            field.tap()
+            field.typeText("لا العصير كان كبير \(n)")
+            if n == 2 || n == 3 { app.swipeDown(velocity: .fast); app.swipeUp(velocity: .slow); field.tap() }
+            if n % 2 == 0 {
+                XCUIDevice.shared.press(.home)
+                sleep(2)
+                app.activate()
+                XCTAssertTrue(field.waitForExistence(timeout: 20))
+            }
+            if n == 4 { shoot("30-left-and-back") }
+            let from = Date()
+            send.tap()
+            XCTAssertTrue(text("لا العصير كان كبير \(n)").waitForExistence(timeout: 15), "message \(n) is shown")
+            print("TouchTests busy \(n) passed in \(Date().timeIntervalSince(from)) s")
+        }
+        sleep(3)
+        shoot("31-busy")
+        XCTAssertTrue(send.exists)
     }
 }
