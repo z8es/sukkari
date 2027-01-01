@@ -1,0 +1,35 @@
+size: 6.8M
+== Sukkari.app
+AppIcon60x60@2x.png AppIcon76x76@2x~ipad.png Assets.car dose.wav falling.wav forecast.bin Info.plist low.wav Metadata.appintents PkgInfo PlugIns PrivacyInfo.xcprivacy rising.wav Sukkari thmanyahsans-Bold.otf thmanyahsans-Medium.otf thmanyahsans-Regular.otf thmanyahserifdisplay-Bold.otf 
+  CFBundleIdentifier com.z8es.sukkari
+  CFBundleShortVersionString 0.8.1
+  CFBundleVersion 1
+  MinimumOSVersion 17.0
+  DTXcode 2710
+  DTSDKName iphoneos27.1
+  CFBundleIcons {'CFBundlePrimaryIcon': {'CFBundleIconFiles': ['AppIcon60x60'], 'CFBundleIconName': 'AppIcon'}}
+  UIDeviceFamily [1]
+  ITSAppUsesNonExemptEncryption False
+  UIBackgroundModes ['bluetooth-central']
+  NSExtension None
+  UIAppFonts ['thmanyahsans-Regular.otf', 'thmanyahsans-Medium.otf', 'thmanyahsans-Bold.otf', 'thmanyahserifdisplay-Bold.otf']
+  UILaunchScreen {'UIColorName': 'Paper'}
+  texts: ['NSBluetoothAlwaysUsageDescription', 'NSCameraUsageDescription', 'NSAlarmKitUsageDescription', 'NSHealthUpdateUsageDescription', 'NSHealthShareUsageDescription']
+  intents' data: extract.actionsdata nlu version.json 
+== SukkariWidgets.appex
+Info.plist Metadata.appintents PrivacyInfo.xcprivacy SukkariWidgets thmanyahsans-Bold.otf thmanyahsans-Medium.otf thmanyahsans-Regular.otf thmanyahserifdisplay-Bold.otf 
+  CFBundleIdentifier com.z8es.sukkari.widget
+  CFBundleShortVersionString 0.8.1
+  CFBundleVersion 1
+  MinimumOSVersion 17.0
+  DTXcode 2710
+  DTSDKName iphoneos27.1
+  CFBundleIcons None
+  UIDeviceFamily [1]
+  ITSAppUsesNonExemptEncryption None
+  UIBackgroundModes None
+  NSExtension {'NSExtensionPointIdentifier': 'com.apple.widgetkit-extension'}
+  UIAppFonts ['thmanyahsans-Regular.otf', 'thmanyahsans-Medium.otf', 'thmanyahsans-Bold.otf', 'thmanyahserifdisplay-Bold.otf']
+  UILaunchScreen None
+  texts: []
+  intents' data: extract.actionsdata version.json 
